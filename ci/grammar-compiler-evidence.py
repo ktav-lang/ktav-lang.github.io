@@ -113,7 +113,7 @@ def main(grammar, nominal_path, sdk, evidence, source=SOURCE, binary=BINARY):
     prefix = shlex.join([sys.executable, '-I', str(Path(__file__).resolve()), '--compiler', str(evidence.resolve()), str(actual)])
     wrapper.write_text('#!/bin/sh\nexec ' + prefix + ' "$@"\n', encoding='utf-8')
     wrapper.chmod(0o755)
-    diagnostic_path = evidence / 'diagnostic.wasm'
+    diagnostic_path = evidence / ('diagnostic.wasm' if source == SOURCE else nominal_path.name)
     environment = {**os.environ, 'TREE_SITTER_WASI_SDK_PATH': str(wrapper.parent.parent.resolve())}
     result = subprocess.run(['tree-sitter', 'build', '--wasm', '-o', str(diagnostic_path.resolve())], cwd=grammar, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     (evidence / 'tree-sitter-stdout.txt').write_bytes(result.stdout)
@@ -122,7 +122,10 @@ def main(grammar, nominal_path, sdk, evidence, source=SOURCE, binary=BINARY):
         raise ValueError('actual diagnostic grammar build failed; see preserved compiler logs')
     diagnostic = read(diagnostic_path, 16 * 1024 * 1024)
     if diagnostic != nominal:
-        raise ValueError('diagnostic grammar bytes differ from actual served grammar')
+        offset = next((i for i, (a, b) in enumerate(zip(nominal, diagnostic)) if a != b), min(len(nominal), len(diagnostic)))
+        raise ValueError(f'diagnostic grammar bytes differ from actual served grammar at offset {offset}; '
+                         f'nominal ({len(nominal)} bytes): {nominal[offset:offset + 48].hex()}; '
+                         f'diagnostic ({len(diagnostic)} bytes): {diagnostic[offset:offset + 48].hex()}')
     trace = read(evidence / 'compiler-stderr.txt', 16 * 1024 * 1024).decode('utf-8')
     mapping = read(evidence / 'native-link.map', 16 * 1024 * 1024).decode('utf-8')
     sources = []
