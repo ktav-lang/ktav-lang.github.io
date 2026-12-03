@@ -314,8 +314,13 @@ cmp "$built_web_wasm" "$artifact_ext/tarball/$web_member"
 cmp "$built_bundler_wasm" "$artifact_ext/tarball/$bundler_member"
 
 # --- Candidate grammar wasm built twice from the pinned grammar commit. ----
-(cd "$grammar" && tree-sitter build --wasm -o "$RUNNER_TEMP/candidate-grammar-first.wasm")
-(cd "$grammar" && tree-sitter build --wasm -o "$RUNNER_TEMP/candidate-grammar.wasm")
+build_grammar() (
+  cd "$grammar"
+  SOURCE_DATE_EPOCH="$(git log -1 --format=%ct HEAD)" tree-sitter build --wasm -o "$RUNNER_TEMP/candidate-grammar.wasm"
+)
+build_grammar
+mv "$RUNNER_TEMP/candidate-grammar.wasm" "$RUNNER_TEMP/candidate-grammar-first.wasm"
+build_grammar
 cmp "$RUNNER_TEMP/candidate-grammar-first.wasm" "$RUNNER_TEMP/candidate-grammar.wasm"
 (cd "$root" && python3 -I -m unittest discover -s ci -p 'test_grammar_compiler_evidence*.py' -v)
 evidence="$RUNNER_TEMP/grammar-compiler-evidence"
