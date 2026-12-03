@@ -99,6 +99,46 @@ from `ktav-lang/tree-sitter-ktav` **0.8.1** for spec 0.8 (`node playground/build
 writes the wasm to `playground/out/`; copy it together with
 `queries/highlights.scm`).
 
+## 0.9.0 candidate pipeline (CI-only, artifact-only)
+
+`.github/workflows/site-0.9.0-candidate.yml` stages a **candidate** 0.9.0
+playground without deploying anything (`contents: read` plus `actions: read`,
+uploads artifacts only). It pins candidate sources (ktav-js `ae91b6a`, core `c1d569f`,
+tree-sitter-ktav `914b245`, spec `6390786`), downloads the accepted JS
+candidate build artifact `native-npm-release-packages` (nine npm tarballs plus
+`native-npm-release-manifest.json`; there is **no** standalone
+`ktav.inline.js` in it) from ktav-lang/js run 47119177410 into a fresh empty
+directory and uses it **as data only** (parse/copy/hash; never executed or
+imported; that producer artifact is comparison data — it is not a
+publication, reproduction source or download, and the staged page is the
+only 0.9.0 **site** candidate). The converter/WASM is built in CI from the
+pinned checked-out JS source with a sha256-pinned wasm-pack/wasm-bindgen
+toolchain, every Cargo invocation forced through a lock-enforcing wrapper
+that inserts global `--locked` and logs each argv vector (with per-build
+`Cargo.lock` cmp + `git diff --exit-code` proof, sanitized into the
+provenance artifact), built twice and compared byte-for-byte, and its wasm
+bytes are compared against the main package tarball's wasm entries selected
+from the nine packages; only the source-built candidate is staged and
+smoked (Node and real-browser via `ci/browser-smoke-candidate.mjs`, which
+additionally binds the WASM payload embedded in the actual served
+`assets/bundle.js` response to the pre-recorded source-built web wasm
+digest). The GitHub token is unset from the
+environment before every npm/Node/cargo/build/browser step and never reaches
+the browser process. `ci/candidate_provenance.py` emits exact hashes,
+licenses, both candidate lockfiles, the build environment (toolchain, recipe,
+Rust std notice coverage), all nine tarball identities and the native
+manifest; it distinguishes producer-run metadata (comparison data) from the
+independent rebuild and does not claim the producer run used the recorded
+locks. The producer run head (`da0026d…`) and JS main (`ae91b6a…`) are
+verified as distinct commits sharing exactly the pinned source tree, not as
+equal SHAs. **0.9.0 is not released**: the staged page is `noindex`, has no
+canonical/og:url/schema public-root URL, is loudly labelled "candidate — not
+released" with `softwareVersion` `0.9.0-candidate`, and marks the
+specification links as stable-0.8-only while surfacing the pinned candidate
+spec commit; it never presents a 0.9.0 npm/crates/plugin/release as live; the public 0.8.1
+page and its workflow stay byte-identical (the script ends with
+`git diff --exit-code` over the public tree).
+
 ## Theme & language
 
 - Theme (`light`/`dark`) and language (`en`/`ru`/`zh`) are set on `<html>` by a
