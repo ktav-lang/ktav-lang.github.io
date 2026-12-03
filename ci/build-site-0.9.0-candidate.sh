@@ -367,9 +367,21 @@ test -n "$rustc_sysroot"
 rust_std_sysroot_copy="$rustc_sysroot/share/doc/rust/COPYRIGHT-library.html"
 test -f "$rust_std_sysroot_copy" || { printf 'rustc sysroot lacks share/doc/rust/COPYRIGHT-library.html\n' >&2; exit 1; }
 cmp "$rust_std_sysroot_copy" "$notice_dir/COPYRIGHT-library.html"
-for rust_std_file in COPYRIGHT-library.html COPYRIGHT LICENSE-MIT LICENSE-APACHE; do
-  test -f "$rustc_sysroot/share/doc/rust/$rust_std_file" || { printf 'vendored rust-std file missing: %s\n' "$rust_std_file" >&2; exit 1; }
-done
+rust_commit=58cf8f9c35b355199727627d07ae34a4e2846d67
+rustc -vV | grep -Fx "commit-hash: $rust_commit" >/dev/null
+rust_legal="$(mktemp -d "$RUNNER_TEMP/candidate-rust-legal.XXXXXX")"
+cp "$rust_std_sysroot_copy" "$rust_legal/COPYRIGHT-library.html"
+while read -r name blob; do
+  download="$(mktemp -d "$RUNNER_TEMP/rust-original.XXXXXX")"
+  curl -fsSL "https://raw.githubusercontent.com/rust-lang/rust/$rust_commit/$name" -o "$download/$name"
+  test "$(git hash-object --no-filters "$download/$name")" = "$blob" || { printf 'Rust legal blob differs: %s
+' "$name" >&2; exit 1; }
+  cp "$download/$name" "$rust_legal/$name"
+done <<'RUST_LEGAL'
+COPYRIGHT 4dad74f234eaaaa3c311ca031216e16fc9c4e940
+LICENSE-MIT a2070c4be7acd5316f8d0357ca3c12419a2f3c62
+LICENSE-APACHE 1b5ec8b78e237b5c3b3d812a7c0a6589d0f7161d
+RUST_LEGAL
 
 # --- Candidate runtime provenance: the shipped browser bundle reuses the
 # vendored stable web-tree-sitter bytes only if they exactly match the
@@ -456,8 +468,8 @@ cp "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$stage/"
 # the vendored stable 0.8.1 toolchain source; provenance was verified above
 # against the pinned rustc sysroot.
 for rust_std_file in COPYRIGHT-library.html COPYRIGHT LICENSE-MIT LICENSE-APACHE; do
-  cp "$rustc_sysroot/share/doc/rust/$rust_std_file" "$stage/vendor/rust-std/"
-  cmp "$rustc_sysroot/share/doc/rust/$rust_std_file" "$stage/vendor/rust-std/$rust_std_file"
+  cp "$rust_legal/$rust_std_file" "$stage/vendor/rust-std/"
+  cmp "$rust_legal/$rust_std_file" "$stage/vendor/rust-std/$rust_std_file"
 done
 cp "$root/package-lock.json" "$stage/package-lock.json"
 python3 -I "$root/ci/candidate_page.py" "$root/index.html" "$inputs" "$stage/index.html"
@@ -592,13 +604,9 @@ env = {
         "rust_version": "${rustc_version}",
         "sysroot_probe": "rustc --print sysroot (captured in this CI run)",
         "sysroot_copy": "share/doc/rust/COPYRIGHT-library.html (required present in the pinned rustc sysroot)",
-        "source_identity": (
-            "the source-generated producer notice report COPYRIGHT-library.html "
-            "(ktav-lang/ktav-lang.github.io, stable 0.8.1 toolchain source); "
-            "repo-relative path only, no machine-local path"
-        ),
+        "source_identity": "rust-lang/rust@${rust_commit} (COPYRIGHT, LICENSE-MIT, LICENSE-APACHE); COPYRIGHT-library.html from the installed compiler",
         "compared": True,
-        "comparison": "sysroot copy compared byte-for-byte (cmp) to the vendored source copy",
+        "comparison": "Root files verified by Git blob identity; sysroot HTML compared with the source-generated notice evidence; all staged files byte-checked",
         "report_identity": ident("${stage}/vendor/rust-std/COPYRIGHT-library.html"),
         "staged_files": [
             "vendor/rust-std/COPYRIGHT-library.html",
