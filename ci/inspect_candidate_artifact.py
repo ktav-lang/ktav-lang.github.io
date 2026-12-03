@@ -168,7 +168,8 @@ def verify_manifest_references(manifest, tarballs):
         unrecognized = []
         for path, value in strings:
             if name in value:
-                if _recognized(path) and value.endswith(name):
+                producer_archive = len(path) == 3 and path[0] == "packages" and path[1].isdigit() and path[2] == "archive"
+                if (producer_archive and value == name) or (_recognized(path) and value.endswith(name)):
                     fields.append("/".join(path))
                 else:
                     unrecognized.append("/".join(path))

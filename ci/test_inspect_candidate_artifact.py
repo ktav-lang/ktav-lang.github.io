@@ -66,7 +66,7 @@ def build_artifact(tmp, version="0.9.0", name="@ktav-lang/ktav", tarball_count=9
         if include_manifest:
             zip_file.writestr(
                 "packages/native-npm-release-manifest.json",
-                json.dumps({"tarballs": sorted(zip_file.namelist())}).encode(),
+                json.dumps({"packages": [{"archive": n} for n in sorted(zip_file.namelist())]}).encode(),
             )
         for member, data in extra_zip_members:
             zip_file.writestr(member, data)
