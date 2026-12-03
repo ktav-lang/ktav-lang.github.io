@@ -18,6 +18,10 @@ from candidate_provenance import (  # noqa: E402
 )
 
 
+RUNTIME_DIGEST_A = "e" * 64
+RUNTIME_DIGEST_B = "1" * 64
+
+
 def _browser_build_env(
     web_sha="a" * 64,
     served_payload=None,
@@ -25,15 +29,22 @@ def _browser_build_env(
     record_expected=None,
     verified=True,
     served_bundle_sha256="b" * 64,
-    observed=None,
+    observed="default",
+    runtime_expected=None,
+    runtime_observed=None,
+    compilation_count=None,
 ):
+    """One complete, PASSING build environment: every mandatory runtime/
+    grammar field and a consistent compilation count (converter + runtime +
+    grammar) are present by default. Every negative test starts from this
+    fixture and mutates exactly one fact."""
     if served_payload is None:
         served_payload = web_sha
     if expected is None:
         expected = web_sha
     if record_expected is None:
         record_expected = expected
-    if observed is None:
+    if observed == "default":
         observed = {
             "sha256": expected,
             "bytes": 10,
@@ -52,6 +63,15 @@ def _browser_build_env(
                 "performed_conversion": True,
             },
         }
+    if runtime_expected is None:
+        runtime_expected = [RUNTIME_DIGEST_A, RUNTIME_DIGEST_B]
+    if runtime_observed is None:
+        runtime_observed = [
+            {"sha256": RUNTIME_DIGEST_A, "bytes": 1},
+            {"sha256": RUNTIME_DIGEST_B, "bytes": 2},
+        ]
+    if compilation_count is None:
+        compilation_count = len(runtime_observed) + 1
     return {
         "source_built_wasm": {
             "web": {"bytes": 10, "sha256": web_sha},
@@ -66,6 +86,9 @@ def _browser_build_env(
                 "embedded_wasm_payload_sha256": served_payload,
                 "embedded_wasm_payload_bytes": 10,
                 "expected_source_web_wasm_sha256": record_expected,
+                "expected_runtime_grammar_wasm_sha256s": runtime_expected,
+                "observed_runtime_grammar_wasm_inputs": runtime_observed,
+                "observed_wasm_compilation_count": compilation_count,
                 "bundle_responses_observed": 1,
                 "observed_converter_wasm_input": observed,
             },
@@ -73,47 +96,67 @@ def _browser_build_env(
     }
 
 
+def _record(build_env):
+    return build_env["browser_bundle_identity"]["binding_record"]
+
+
+def _instance(build_env):
+    return _record(build_env)["observed_converter_wasm_input"]["successful_instance"]
+
+
 class VerifyBrowserBundleBindingTest(unittest.TestCase):
-    def test_matching_evidence_is_returned_verbatim(self):
+    def _assert_fails(self, env, message_substring):
+        with self.assertRaises(SystemExit) as caught:
+            verify_browser_bundle_binding(env)
+        self.assertIn(message_substring, str(caught.exception))
+
+    def test_default_fixture_is_a_complete_passing_record(self):
         build_env = _browser_build_env()
         record = verify_browser_bundle_binding(build_env)
-        self.assertEqual(
-            record, build_env["browser_bundle_identity"]["binding_record"]
-        )
+        self.assertEqual(record, _record(build_env))
 
     def test_missing_browser_identity_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding({})
+        self._assert_fails(
+            {}, "Build environment lacks a verified browser bundle wasm binding record"
+        )
 
     def test_missing_binding_record_fails_closed(self):
         build_env = _browser_build_env()
         del build_env["browser_bundle_identity"]["binding_record"]
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        self._assert_fails(
+            build_env, "Build environment lacks a verified browser bundle wasm binding record"
+        )
 
     def test_unverified_binding_record_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(_browser_build_env(verified=False))
+        self._assert_fails(
+            _browser_build_env(verified=False),
+            "Build environment lacks a verified browser bundle wasm binding record",
+        )
 
     def test_embedded_payload_mismatch_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(
-                _browser_build_env(served_payload="d" * 64)
-            )
+        self._assert_fails(
+            _browser_build_env(served_payload="d" * 64),
+            "Browser-loaded bundle embeds a WASM payload that differs from the "
+            "source-built web wasm digest",
+        )
 
     def test_expected_digest_mismatch_with_source_build_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(_browser_build_env(expected="e" * 64))
+        self._assert_fails(
+            _browser_build_env(expected="e" * 64),
+            "Browser binding expected digest does not match the source-built web wasm identity",
+        )
 
     def test_record_expected_digest_disagreement_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(
-                _browser_build_env(record_expected="f" * 64)
-            )
+        self._assert_fails(
+            _browser_build_env(record_expected="f" * 64),
+            "Browser binding record's expected digest disagrees with the build environment",
+        )
 
     def test_missing_served_bundle_digest_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(_browser_build_env(served_bundle_sha256=""))
+        self._assert_fails(
+            _browser_build_env(served_bundle_sha256=""),
+            "Browser binding record lacks the served bundle digest",
+        )
 
     # --- Successful-instantiation evidence regressions: the provenance must
     # fail closed unless the browser record ties a successful WebAssembly
@@ -121,89 +164,105 @@ class VerifyBrowserBundleBindingTest(unittest.TestCase):
     # conversion to the source-built web wasm bytes. ------------------------
 
     def test_missing_observed_converter_input_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(
-                _browser_build_env(observed={"sha256": "a" * 64})
-            )
+        build_env = _browser_build_env()
+        del _record(build_env)["observed_converter_wasm_input"]
+        self._assert_fails(
+            build_env,
+            "Browser binding record lacks observed converter wasm input evidence whose "
+            "digest equals the source-built web wasm digest",
+        )
 
     def test_mismatched_observed_converter_input_digest_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(
-                _browser_build_env(observed={"sha256": "d" * 64})
-            )
+        build_env = _browser_build_env()
+        _record(build_env)["observed_converter_wasm_input"]["sha256"] = "d" * 64
+        self._assert_fails(
+            build_env,
+            "Browser binding record lacks observed converter wasm input evidence whose "
+            "digest equals the source-built web wasm digest",
+        )
 
     def test_missing_successful_instance_evidence_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(
-                _browser_build_env(observed={"sha256": "a" * 64, "bytes": 10})
-            )
+        build_env = _browser_build_env()
+        del _record(build_env)["observed_converter_wasm_input"]["successful_instance"]
+        self._assert_fails(
+            build_env,
+            "Browser binding record lacks successful converter WebAssembly instance evidence",
+        )
 
     def test_instance_not_tied_to_expected_bytes_fails_closed(self):
         build_env = _browser_build_env()
-        build_env["browser_bundle_identity"]["binding_record"][
-            "observed_converter_wasm_input"
-        ]["successful_instance"]["module_sha256"] = "f" * 64
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        _instance(build_env)["module_sha256"] = "f" * 64
+        self._assert_fails(
+            build_env,
+            "The successful converter WebAssembly instance is not tied to the "
+            "source-built web wasm bytes",
+        )
 
     def test_instance_missing_ktav_abi_exports_fails_closed(self):
         build_env = _browser_build_env()
-        instance = build_env["browser_bundle_identity"]["binding_record"][
-            "observed_converter_wasm_input"
-        ]["successful_instance"]
-        instance["exports"] = ["malloc", "free"]
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
-        instance["exports"] = []
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        _instance(build_env)["exports"] = ["malloc", "free"]
+        self._assert_fails(
+            build_env,
+            "The successful converter WebAssembly instance does not export the Ktav "
+            "ABI functions loads/dumps",
+        )
+        build_env = _browser_build_env()
+        _instance(build_env)["exports"] = []
+        self._assert_fails(
+            build_env,
+            "The successful converter WebAssembly instance does not export the Ktav "
+            "ABI functions loads/dumps",
+        )
 
     def test_instance_without_performed_conversion_fails_closed(self):
         build_env = _browser_build_env()
-        build_env["browser_bundle_identity"]["binding_record"][
-            "observed_converter_wasm_input"
-        ]["successful_instance"]["performed_conversion"] = False
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        _instance(build_env)["performed_conversion"] = False
+        self._assert_fails(
+            build_env,
+            "The successful converter WebAssembly instance did not perform the "
+            "asserted in-browser conversion",
+        )
 
     def test_instance_without_exported_calls_fails_closed(self):
         build_env = _browser_build_env()
-        build_env["browser_bundle_identity"]["binding_record"][
-            "observed_converter_wasm_input"
-        ]["successful_instance"]["exported_calls"] = []
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        _instance(build_env)["exported_calls"] = []
+        self._assert_fails(
+            build_env,
+            "Browser binding record lacks observed use of the converter instance's "
+            "exported Ktav ABI functions",
+        )
 
     def test_unverified_successful_instance_fails_closed(self):
         build_env = _browser_build_env()
-        build_env["browser_bundle_identity"]["binding_record"][
-            "observed_converter_wasm_input"
-        ]["successful_instance"]["verified"] = False
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        _instance(build_env)["verified"] = False
+        self._assert_fails(
+            build_env,
+            "Browser binding record lacks successful converter WebAssembly instance evidence",
+        )
 
     # --- Instance-identity regressions (negative pure-helper tests): digest
     # alone cannot distinguish two instances built from identical wasm bytes,
     # so the record must carry a positive instance_id and every exported call
     # must be bound to that exact id. ------------------------------------
 
-    def _instance(self, build_env):
-        return build_env["browser_bundle_identity"]["binding_record"][
-            "observed_converter_wasm_input"
-        ]["successful_instance"]
-
     def test_instance_without_instance_id_fails_closed(self):
         build_env = _browser_build_env()
-        del self._instance(build_env)["instance_id"]
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        del _instance(build_env)["instance_id"]
+        self._assert_fails(
+            build_env,
+            "Browser binding record's successful converter instance lacks a "
+            "valid positive instance_id",
+        )
 
     def test_instance_with_invalid_instance_id_fails_closed(self):
         for bad in (0, -1, "1", None, True, 1.0):
             build_env = _browser_build_env()
-            self._instance(build_env)["instance_id"] = bad
-            with self.assertRaises(SystemExit):
-                verify_browser_bundle_binding(build_env)
+            _instance(build_env)["instance_id"] = bad
+            self._assert_fails(
+                build_env,
+                "Browser binding record's successful converter instance lacks a "
+                "valid positive instance_id",
+            )
 
     def test_export_call_tied_to_another_instance_fails_closed(self):
         # A second successful instance built from identical wasm bytes gets its
@@ -211,18 +270,24 @@ class VerifyBrowserBundleBindingTest(unittest.TestCase):
         # must not be accepted as converter-instance use.
         for bad_call in ({"instance_id": 2, "name": "loads"}, {"name": "loads"}, "loads"):
             build_env = _browser_build_env()
-            self._instance(build_env)["exported_calls"] = [
+            _instance(build_env)["exported_calls"] = [
                 {"instance_id": 1, "name": "dumps"},
                 bad_call,
             ]
-            with self.assertRaises(SystemExit):
-                verify_browser_bundle_binding(build_env)
+            self._assert_fails(
+                build_env,
+                "Browser binding record's exported-call evidence is not bound to "
+                "the successful converter instance's instance_id",
+            )
 
     def test_export_call_with_empty_name_fails_closed(self):
         build_env = _browser_build_env()
-        self._instance(build_env)["exported_calls"] = [{"instance_id": 1, "name": ""}]
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        _instance(build_env)["exported_calls"] = [{"instance_id": 1, "name": ""}]
+        self._assert_fails(
+            build_env,
+            "Browser binding record's exported-call evidence is not bound to "
+            "the successful converter instance's instance_id",
+        )
 
     def test_export_calls_without_ktav_abi_loads_and_dumps_fail_closed(self):
         # performed_conversion must be derived from BOTH Ktav ABI calls
@@ -234,82 +299,81 @@ class VerifyBrowserBundleBindingTest(unittest.TestCase):
             [{"instance_id": 1, "name": "dumps"}],
         ):
             build_env = _browser_build_env()
-            self._instance(build_env)["exported_calls"] = bad_calls
-            with self.assertRaises(SystemExit):
-                verify_browser_bundle_binding(build_env)
+            _instance(build_env)["exported_calls"] = bad_calls
+            self._assert_fails(
+                build_env,
+                "Browser binding record's exported-call evidence does not show "
+                "both Ktav ABI calls loads and dumps on the successful converter "
+                "instance",
+            )
 
     # --- Non-converter (runtime/grammar) identity regressions: the provenance
     # must fail closed unless the record carries exactly two distinct expected
-    # runtime/grammar digests, each actually compiled, with no unknown input. --
-
-    def _with_runtime_grammar(self, build_env, expected=None, observed="default", count=None):
-        record = build_env["browser_bundle_identity"]["binding_record"]
-        digest_a, digest_b = "e" * 64, "1" * 64
-        record["expected_runtime_grammar_wasm_sha256s"] = (
-            expected if expected is not None else [digest_a, digest_b]
-        )
-        if observed == "default":
-            observed = [{"sha256": digest_a, "bytes": 1}, {"sha256": digest_b, "bytes": 2}]
-        record["observed_runtime_grammar_wasm_inputs"] = observed
-        record["observed_wasm_compilation_count"] = (
-            count if count is not None else len(observed) + 1
-        )
-        return build_env
+    # runtime/grammar digests, each actually compiled, with no unknown input.
+    # These fields are mandatory members of the default passing fixture. ------
 
     def test_complete_record_with_runtime_and_grammar_passes(self):
-        verify_browser_bundle_binding(
-            _browser_build_env(observed=self._with_runtime_grammar(_browser_build_env()))
-        )
+        verify_browser_bundle_binding(_browser_build_env())
 
     def test_missing_expected_runtime_grammar_fails_closed(self):
-        build_env = self._with_runtime_grammar(_browser_build_env())
-        del build_env["browser_bundle_identity"]["binding_record"][
-            "expected_runtime_grammar_wasm_sha256s"
-        ]
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        build_env = _browser_build_env()
+        del _record(build_env)["expected_runtime_grammar_wasm_sha256s"]
+        self._assert_fails(
+            build_env,
+            "Browser binding record must carry exactly two distinct expected "
+            "tree-sitter runtime/grammar wasm digests",
+        )
 
     def test_missing_observed_runtime_grammar_fails_closed(self):
-        build_env = self._with_runtime_grammar(_browser_build_env())
-        del build_env["browser_bundle_identity"]["binding_record"][
-            "observed_runtime_grammar_wasm_inputs"
-        ]
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        build_env = _browser_build_env()
+        del _record(build_env)["observed_runtime_grammar_wasm_inputs"]
+        self._assert_fails(
+            build_env,
+            "Browser binding record lacks observed tree-sitter runtime/grammar "
+            "wasm compilation inputs",
+        )
 
     def test_mismatched_observed_runtime_grammar_fails_closed(self):
-        build_env = self._with_runtime_grammar(
-            _browser_build_env(),
-            observed=[{"sha256": "d" * 64, "bytes": 1}, {"sha256": "e" * 64, "bytes": 2}],
+        build_env = _browser_build_env(
+            runtime_observed=[
+                {"sha256": "d" * 64, "bytes": 1},
+                {"sha256": RUNTIME_DIGEST_A, "bytes": 2},
+            ]
         )
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        self._assert_fails(
+            build_env,
+            "Observed non-converter wasm compilation inputs",
+        )
 
     def test_only_one_expected_runtime_grammar_digest_fails_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(
-                _browser_build_env(
-                    observed=self._with_runtime_grammar(_browser_build_env(), expected=["e" * 64])
-                )
-            )
+        self._assert_fails(
+            _browser_build_env(runtime_expected=[RUNTIME_DIGEST_A]),
+            "Browser binding record must carry exactly two distinct expected "
+            "tree-sitter runtime/grammar wasm digests",
+        )
 
     def test_duplicate_expected_runtime_grammar_digests_fail_closed(self):
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(
-                _browser_build_env(
-                    observed=self._with_runtime_grammar(
-                        _browser_build_env(), expected=["e" * 64, "e" * 64]
-                    )
-                )
-            )
+        self._assert_fails(
+            _browser_build_env(runtime_expected=[RUNTIME_DIGEST_A, RUNTIME_DIGEST_A]),
+            "Browser binding record must carry exactly two distinct expected "
+            "tree-sitter runtime/grammar wasm digests",
+        )
 
     def test_unknown_wasm_compilation_input_fails_closed(self):
-        build_env = self._with_runtime_grammar(_browser_build_env())
-        build_env["browser_bundle_identity"]["binding_record"][
-            "observed_wasm_compilation_count"
-        ] = 5
-        with self.assertRaises(SystemExit):
-            verify_browser_bundle_binding(build_env)
+        build_env = _browser_build_env(compilation_count=5)
+        self._assert_fails(
+            build_env,
+            "Browser binding record observed 5 wasm compilations; expected "
+            "exactly the converter plus the runtime and grammar (3)",
+        )
+
+    def test_inconsistent_default_compilation_count_fails_closed(self):
+        build_env = _browser_build_env(compilation_count=2)
+        self._assert_fails(
+            build_env,
+            "Browser binding record observed 2 wasm compilations; expected "
+            "exactly the converter plus the runtime and grammar (3)",
+        )
 
 
 class CarrySourceManifestTest(unittest.TestCase):

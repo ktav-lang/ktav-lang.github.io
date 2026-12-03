@@ -417,6 +417,10 @@ def main(argv):
     verify_browser_bundle_binding(build_env)
     browser_record = build_env.get("browser_bundle_identity") or {}
     served_bundle_digest = (browser_record.get("binding_record") or {}).get("served_bundle_sha256")
+    staged_wasm = stage / "vendor" / "tree-sitter"
+    staged_digests = {sha256_file(staged_wasm / name) for name in ("web-tree-sitter.wasm", "tree-sitter-ktav.wasm")}
+    if staged_digests != set(browser_record["binding_record"]["expected_runtime_grammar_wasm_sha256s"]):
+        raise SystemExit("Browser runtime/grammar identities differ from staged WASM files")
     staged_bundle = stage / "assets" / "bundle.js"
     if not staged_bundle.is_file() or not served_bundle_digest:
         raise SystemExit(

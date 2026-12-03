@@ -77,12 +77,66 @@ try {
     const recordExportCall = (record) => window.__wasmEvidence.exportCalls.push(record);
     const moduleDigests = new WeakMap(); // Module -> input digest
     const isBytes = (value) => value instanceof ArrayBuffer || ArrayBuffer.isView(value);
-    const digestOf = (bytes) => {
-      const u8 = new Uint8Array(bytes);
+    // REAL SHA-256 (FIPS 180-4), implemented synchronously in-page (no libs,
+    // no CDN, no crypto.subtle — the digest must be available synchronously
+    // before the native `new WebAssembly.Module` constructor runs). This is
+    // a genuine cryptographic digest over a COPY of the input bytes, never a
+    // raw hex encoding of them.
+    const SHA256_K = new Uint32Array([
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ]);
+    const sha256Hex = (source) => {
+      // Genuine copy (double construction: an ArrayBuffer argument yields a
+      // view, so wrap once more) — never alias or mutate caller bytes.
+      const bytes = new Uint8Array(new Uint8Array(source));
+      const messageBits = bytes.length * 8;
+      const padded = new Uint8Array((((bytes.length + 8) >> 6) + 1) << 6);
+      padded.set(bytes);
+      padded[bytes.length] = 0x80;
+      const view = new DataView(padded.buffer);
+      view.setUint32(padded.length - 8, Math.floor(messageBits / 0x100000000));
+      view.setUint32(padded.length - 4, messageBits >>> 0);
+      const H = new Uint32Array([
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+      ]);
+      const w = new Uint32Array(64);
+      const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+      for (let offset = 0; offset < padded.length; offset += 64) {
+        for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4);
+        for (let i = 16; i < 64; i++) {
+          const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+          const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+          w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+        }
+        let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+        for (let i = 0; i < 64; i++) {
+          const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+          const ch = (e & f) ^ (~e & g);
+          const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+          const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + t1) >>> 0;
+          d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+        }
+        H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0;
+        H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+        H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0;
+        H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+      }
       let hex = '';
-      for (const byte of u8) hex += byte.toString(16).padStart(2, '0');
+      for (const word of H) hex += word.toString(16).padStart(8, '0');
       return hex;
     };
+    const digestOf = (bytes) => sha256Hex(bytes);
     const sendInput = (kind, source, bytes) => {
       try {
         // Only the digest is recorded (no base64 round-trip); identity and
@@ -95,42 +149,48 @@ try {
         return null;
       }
     };
-    // Instance identity: a monotonic instance_id is minted ONLY after the
-    // constructor/original call has resolved successfully, so export-call
-    // records are bound to one particular successful instance, not merely to
-    // the wasm bytes (a second instance with identical bytes gets its own id).
+    // Instrument a SUCCESSFUL instance without mutating anything native:
+    // the genuine instance's `exports` object is never written to (its
+    // properties may be read-only), so export calls are attributed via
+    // read-only Proxies. The returned value is a Proxy AROUND the genuine
+    // instance, so `instanceof WebAssembly.Instance` still holds (the
+    // prototype comes from the untouched target) and the WeakMap/identity
+    // chain is preserved: one instance_id is minted ONLY after the original
+    // constructor/static call has resolved successfully, and every
+    // export-call record for this instance carries that exact id plus the
+    // module's input digest.
     let nextInstanceId = 1;
-    const probeInstance = (origin, digest, instance) => {
+    const instrumentInstance = (origin, digest, instance) => {
       try {
         const instanceId = nextInstanceId++;
-        const exports = (instance && instance.exports) || {};
-        const names = Object.keys(exports);
+        const rawExports = (instance && instance.exports) || {};
+        const names = Object.keys(rawExports);
         recordInstance({ instance_id: instanceId, origin, module_digest: digest, exports: names });
+        const recordExport = (name) =>
+          recordExportCall({ instance_id: instanceId, module_digest: digest, name });
+        const exportsProxy = Object.create(null);
         for (const name of names) {
-          const value = exports[name];
-          if (typeof value === 'function') {
-            // Preserve observable behavior of the exported function: forward
-            // `this` via Reflect.apply and keep `.length` intact, so wrappers
-            // do not break Emscripten or other ABI consumers. If property
-            // assignment is refused (frozen exports), fail closed.
-            const wrapped = function (...args) {
-              recordExportCall({ instance_id: instanceId, module_digest: digest, name });
-              return Reflect.apply(value, this, args);
-            };
-            Object.defineProperty(wrapped, 'length', { value: value.length, configurable: true });
-            try {
-              exports[name] = wrapped;
-            } catch (assignError) {
-              recordInstance({ instance_id: null, origin, module_digest: digest, error: `cannot wrap export ${name}: ${assignError}` });
-              return;
-            }
-          }
+          const value = rawExports[name];
+          exportsProxy[name] = typeof value !== 'function' ? value : (...args) => {
+            const result = value(...args);
+            recordExport(name);
+            return result;
+          };
         }
+        return new Proxy(instance, {
+          get(target, prop, receiver) {
+            if (prop === 'exports') return exportsProxy;
+            return Reflect.get(target, prop, receiver);
+          },
+        });
       } catch (error) {
         recordInstance({ instance_id: null, origin, module_digest: digest, error: String(error) });
+        return instance;
       }
     };
+    window.__wasmEvidence.compiled = [];
     const bindModule = (module, digest) => {
+      if (module && digest) window.__wasmEvidence.compiled.push(digest);
       if (module && digest) moduleDigests.set(module, digest);
     };
     const wrapSyncCompile = (name) => {
@@ -175,6 +235,14 @@ try {
     // so the wrapper's static prototype chain is set to the original
     // constructor. `instanceof` still holds (instances carry the original
     // prototype) and the require-new guard above is preserved.
+    // Wrapper constructors share the ORIGINAL prototype object (never the
+    // reverse: assigning OriginalModule.prototype onto the wrapper would be
+    // a no-op, and mutating the native shared prototype is forbidden). Since
+    // the wrappers always return the genuine Module/Instance object under
+    // `new`, instances keep the native prototype regardless; the shared
+    // prototype only guarantees correct behavior if a wrapper ever returns
+    // its own `this`.
+    ModuleWrapper.prototype = OriginalModule.prototype;
     Object.setPrototypeOf(ModuleWrapper, OriginalModule);
     WebAssembly.Module = ModuleWrapper;
     // `new WebAssembly.Instance(module, imports)`: tie the Instance back to
@@ -187,10 +255,11 @@ try {
       const instance = new OriginalInstance(module, ...rest);
       // The instance_id is minted only here, after the original constructor
       // resolved successfully; the instance record and every export-call
-      // record for this instance carry that exact id.
-      probeInstance('new WebAssembly.Instance', moduleDigests.get(module) || null, instance);
-      return instance;
+      // record for this instance carry that exact id. The returned value is
+      // a read-only Proxy around the genuine instance (see instrumentInstance).
+      return instrumentInstance('new WebAssembly.Instance', moduleDigests.get(module) || null, instance);
     };
+    InstanceWrapper.prototype = OriginalInstance.prototype;
     // Same static-property preservation for the Instance wrapper.
     Object.setPrototypeOf(InstanceWrapper, OriginalInstance);
     WebAssembly.Instance = InstanceWrapper;
@@ -205,9 +274,9 @@ try {
       return Promise.resolve(originalInstantiate(bufferSourceOrModule, ...rest)).then((result) => {
         if (result && result.instance) {
           bindModule(result.module, digest);
-          probeInstance('WebAssembly.instantiate(buffer)', digest, result.instance);
+          result.instance = instrumentInstance('WebAssembly.instantiate(buffer)', digest, result.instance);
         } else if (result && result.exports) {
-          probeInstance('WebAssembly.instantiate(module)', digest, result);
+          return instrumentInstance('WebAssembly.instantiate(module)', digest, result);
         }
         return result;
       });
@@ -242,7 +311,7 @@ try {
       const result = await originalInstantiateStreaming(Promise.resolve(response), ...rest);
       if (result && result.instance) {
         bindModule(result.module, digest);
-        probeInstance('WebAssembly.instantiateStreaming(Response)', digest, result.instance);
+        result.instance = instrumentInstance('WebAssembly.instantiateStreaming(Response)', digest, result.instance);
       }
       return result;
     };
@@ -305,9 +374,18 @@ try {
   assert.ok(banner.includes('not released'));
   await page.selectOption('#src-format', 'ktav');
   await page.selectOption('#dst-format', 'json');
+  const callCount = () => page.evaluate(() => window.__wasmEvidence.exportCalls.length);
+  const loadsStart = await callCount();
   await page.locator('#src-editor .cm-content').fill('service: socks\ncount: 7\n');
   await page.waitForFunction(() => document.querySelector('#dst-editor .cm-content')?.textContent.includes('"count": 7'));
+  const loadsEnd = await callCount();
   await page.waitForSelector('#src-editor .tok-key');
+  await page.selectOption('#src-format', 'json');
+  await page.selectOption('#dst-format', 'ktav');
+  const dumpsStart = await callCount();
+  await page.locator('#src-editor .cm-content').fill('{"fresh_value":314159}');
+  await page.waitForFunction(() => /fresh_value:\s*314159/.test(document.querySelector('#dst-editor .cm-content')?.textContent ?? ''));
+  const dumpsEnd = await callCount();
   // Snapshot the synchronous in-page evidence exactly once, after the editor
   // conversion has settled; all Node-side assertions read this snapshot.
   const wasmEvidence = await page.evaluate(() => window.__wasmEvidence);
@@ -367,9 +445,9 @@ try {
     `instance_id ${converterInstance.instance_id} is not unique across observed instances: ` +
     `${JSON.stringify(wasmInstances)}`,
   );
-  const converterExportCalls = wasmExportCalls.filter(
-    (call) => call.instance_id === converterInstance.instance_id,
-  );
+  const editCalls = (start, end, name) => wasmExportCalls.slice(start, end).filter(
+    call => call.instance_id === converterInstance.instance_id && call.name === name);
+  const converterExportCalls = [...editCalls(loadsStart, loadsEnd, 'loads'), ...editCalls(dumpsStart, dumpsEnd, 'dumps')];
   assert.ok(
     converterExportCalls.length > 0,
     'the converter wasm instance tied to the expected bytes never performed a conversion: ' +
@@ -402,7 +480,7 @@ try {
   const runtimeGrammarInputs = hashedInputs.filter((input) => expectedRuntimeSet.has(input.sha256));
   for (const digest of expectedRuntimeGrammarDigests) {
     assert.ok(
-      runtimeGrammarInputs.some((input) => input.sha256 === digest),
+      wasmEvidence.compiled.includes(digest) && runtimeGrammarInputs.some((input) => input.sha256 === digest),
       `expected tree-sitter runtime/grammar wasm ${digest} was never compiled by the page; ` +
       `observed: ${JSON.stringify(hashedInputs)}`,
     );
