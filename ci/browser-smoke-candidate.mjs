@@ -166,6 +166,8 @@ try {
         const rawExports = (instance && instance.exports) || {};
         const names = Object.keys(rawExports);
         recordInstance({ instance_id: instanceId, origin, module_digest: digest, exports: names });
+        // Tree-sitter links native WASM functions into its table; preserve their identity.
+        if (!names.includes('loads') || !names.includes('dumps')) return instance;
         const recordExport = (name) =>
           recordExportCall({ instance_id: instanceId, module_digest: digest, name });
         const exportsProxy = Object.create(null);
@@ -318,6 +320,9 @@ try {
   });
   const origin = `http://127.0.0.1:${server.address().port}`;
   page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', message => {
+    if (['warning', 'error'].includes(message.type())) console.error(`Chromium ${message.type()}: ${message.text()}`);
+  });
   const bundleResponses = [];
   page.on('response', (response) => {
     const url = response.url();
