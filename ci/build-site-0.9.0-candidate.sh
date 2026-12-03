@@ -179,17 +179,14 @@ python3 -I - "$js/scripts/build-wasm.mjs" <<'PYOVERLAY'
 from pathlib import Path
 import sys
 script = Path(sys.argv[1])
-first, body = script.read_bytes().split(b"
-", 1)
+newline = bytes([10])
+first, body = script.read_bytes().split(newline, 1)
 anchor = b"buildWebInline();"
 if first != b"#!/usr/bin/env node" or body.count(anchor) != 1:
     sys.exit("unexpected producer build script")
 hook = b'for (const subdir of ["web", "bundler"]) addNoticeFile(resolve(outRoot, subdir, "ktav_bg.wasm"), process.env.KTAV_NATIVE_NOTICES);'
-script.write_bytes(first + b'
-import { addNoticeFile } from "./wasm-notice-resource.mjs";
-' + body.replace(anchor, hook + b"
-
-" + anchor))
+notice_import = b'import { addNoticeFile } from "./wasm-notice-resource.mjs";'
+script.write_bytes(newline.join((first, notice_import, body.replace(anchor, hook + newline * 2 + anchor))))
 PYOVERLAY
 wrapper_log_1="$RUNNER_TEMP/candidate-cargo-wrapper-build1.jsonl"
 run_locked_build_wasm "$wrapper_log_1"
