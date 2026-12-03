@@ -84,7 +84,9 @@ jobs:
             gh api "repos/$1/commits/$2" --jq '.commit.tree.sha'
           }
           js_full="$(resolve ktav-lang/js ae91b6a)"
-          spec_full="$(resolve ktav-lang/spec 6390786)"
+          # Accepted specification commit, distinct from the JS spec gitlink.
+          spec_pin=6390786b6de71823d8cae496e5e270bd10950238
+          spec_full="$(resolve ktav-lang/spec "$spec_pin")"
           grammar_full="$(resolve ktav-lang/tree-sitter-ktav 914b245)"
           core_pin=c1d569f60b7f64fe94b5f022082a52c0bcac194e
           core_full="$(resolve ktav-lang/rust "$core_pin")"
@@ -102,13 +104,20 @@ jobs:
             case "$1" in "$2"*) ;; *) printf 'Resolved SHA does not match pinned prefix: %s %s\n' "$2" "$1" >&2; exit 1;; esac
           }
           check "$js_full" ae91b6a
-          check "$spec_full" 6390786
+          # Exact full-SHA equality for the spec (not a prefix check):
+          test "$spec_full" = "$spec_pin" || { printf 'Spec commit %s does not equal the pinned full spec commit %s\n' "$spec_full" "$spec_pin" >&2; exit 1; }
           check "$grammar_full" 914b245
           check "$core_full" c1d569f
           check "$run_head_full" da0026d
           check "$tooling_ref_full" 9c7adad
           js_tree="$(tree_of ktav-lang/js "$js_full")"
+          spec_tree="$(tree_of ktav-lang/spec "$spec_full")"
+          corpus_tree="$(gh api "repos/ktav-lang/spec/git/trees/$spec_tree?recursive=1" --jq 'select(.truncated == false) | .tree[] | select(.type == "tree" and .path == "versions/0.9/tests") | .sha')"
+          test "$corpus_tree" = 3946b170dede020b7229b92f1b21165f820015a8
           run_tree="$(tree_of ktav-lang/js "$run_head_full")"
+          # The spec identity is resolved, recorded and compared as its own
+          # tree exactly as supplied; it is never treated as the core link.
+          test -n "$spec_tree" || { printf 'Could not resolve the spec tree SHA\n' >&2; exit 1; }
           if test "$js_tree" != "$expected_tree" || test "$run_tree" != "$expected_tree"; then
             printf 'Source tree mismatch: js main tree %s, run head tree %s, expected %s\n' "$js_tree" "$run_tree" "$expected_tree" >&2
             exit 1
@@ -133,15 +142,17 @@ jobs:
             exit 1
           fi
           jq -n \
-            --arg js "$js_full" --arg spec "$spec_full" \
+            --arg js "$js_full" --arg spec "$spec_full" --arg spec_tree "$spec_tree" \
             --arg grammar "$grammar_full" --arg core "$core_full" \
             --arg tooling_ref "$tooling_ref_full" \
             --arg run_head "$run_head_full" --arg run_status "$run_status" --arg run_conclusion "$run_conclusion" \
             --arg js_tree "$js_tree" --arg run_tree "$run_tree" --arg expected_tree "$expected_tree" \
             '{js: {repo: "ktav-lang/js", short: "ae91b6a", full: $js, tree_sha: $js_tree},
-              spec: {repo: "ktav-lang/spec", short: "6390786", full: $spec},
+              spec: {repo: "ktav-lang/spec", short: "6390786", full: $spec, tree_sha: $spec_tree,
+                     js_gitlink: "a45275688557dc9ecc24a82afb491dd46e615d4d", corpus_tree: "3946b170dede020b7229b92f1b21165f820015a8"},
               grammar: {repo: "ktav-lang/tree-sitter-ktav", short: "914b245", full: $grammar},
-              core: {repo: "ktav-lang/rust", short: "c1d569f", full: $core},
+              core: {repo: "ktav-lang/rust", short: "c1d569f", full: $core,
+                     scope: "Cargo git dependency of ktav-js, pinned by Cargo.toml and the pre-build Cargo.lock (NOT a submodule)"},
               tooling_ref: {repo: "ktav-lang/js", short: "9c7adad", full: $tooling_ref,
                             scope: "producer tooling ref (operator-supplied fact)"},
               source_tree: {expected: $expected_tree, js: $js_tree, run: $run_tree, equal: true},
@@ -152,6 +163,8 @@ jobs:
           {
             printf 'js_full=%s\n' "$js_full"
             printf 'grammar_full=%s\n' "$grammar_full"
+            printf 'spec_full=%s\n' "$spec_full"
+            printf 'spec_tree=%s\n' "$spec_tree"
           } >> "$GITHUB_OUTPUT"
       - name: Check out candidate JS source
         uses: actions/checkout@v4

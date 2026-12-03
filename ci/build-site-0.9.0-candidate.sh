@@ -32,34 +32,25 @@ artifact_id="$(cat "$RUNNER_TEMP/candidate-artifact-id.txt")"
 test -n "$artifact_id"
 GH_TOKEN="$candidate_token" gh api "repos/ktav-lang/js/actions/artifacts/$artifact_id/zip" > "$artifact_dir/artifact.zip"
 
-# --- Candidate source identities: the js submodule must pin the resolved
-# core commit; spec identity is pinned via the resolved inputs JSON. --------
+# --- Candidate source identities. The core is NOT a submodule: it is a
+# Cargo git dependency of ktav-js (pinned by Cargo.toml and the committed
+# pre-build Cargo.lock). The single ktav-js submodule is the SPEC gitlink;
+# it is verified separately against the resolved full spec commit AND its
+# exact expected tree SHA. The two identities are never conflated. --------
 core_full="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["core"]["full"])' "$inputs")"
-
+spec_full="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["spec"]["full"])' "$inputs")"
+spec_gitlink=a45275688557dc9ecc24a82afb491dd46e615d4d
+corpus_tree=3946b170dede020b7229b92f1b21165f820015a8
+test "$(git -C "$js" rev-parse HEAD:spec)" = "$spec_gitlink"
+test "$(git -C "$js/spec" rev-parse HEAD)" = "$spec_gitlink"
+test "$(git -C "$js/spec" rev-parse HEAD:versions/0.9/tests)" = "$corpus_tree"
 # --- Capture the committed candidate JS package-lock.json before any npm
 # operation can mutate it; fail closed when it is missing or empty. ----------
 js_package_lock="$RUNNER_TEMP/candidate-js-package-lock.json"
 test -f "$js/package-lock.json" || { printf 'Pinned candidate JS checkout has no committed package-lock.json\n' >&2; exit 1; }
 test -s "$js/package-lock.json" || { printf 'Pinned candidate JS package-lock.json is empty\n' >&2; exit 1; }
 cp "$js/package-lock.json" "$js_package_lock"
-sub_status="$(git -C "$js" submodule status)"
-if test -n "$sub_status"; then
-  # git submodule status prefixes: '-' not initialized, '+' checked-out SHA
-  # differs from the pin, 'U' merge conflicts. Fail closed on all of them.
-  if printf '%s\n' "$sub_status" | grep -Eq '^[-+U]'; then
-    printf 'ktav-js submodule is uninitialized, modified or conflicted:\n%s\n' "$sub_status" >&2
-    exit 1
-  fi
-  test "$(printf '%s\n' "$sub_status" | wc -l)" -eq 1
-  pinned_core="$(printf '%s\n' "$sub_status" | awk '{print $1}')"
-  if test "$pinned_core" != "$core_full"; then
-    printf 'ktav-js submodule %s does not pin resolved core %s\n' "$pinned_core" "$core_full" >&2
-    exit 1
-  fi
-else
-  grep -Fq "$core_full" "$js/Cargo.lock"
-fi
-test -f "$js/Cargo.lock"
+
 # --- Capture the committed Cargo.lock BEFORE any source build (and before
 # cargo fetch). The independent rebuild runs with --locked, but Cargo.lock
 # may still be rewritten by tooling; both builds are followed by a fail-closed
@@ -68,6 +59,23 @@ test -f "$js/Cargo.lock"
 js_cargo_lock_prebuild="$RUNNER_TEMP/candidate-js-cargo-lock-prebuild.lock"
 cp "$js/Cargo.lock" "$js_cargo_lock_prebuild"
 test -s "$js_cargo_lock_prebuild"
+
+# --- Parse the committed pre-build Cargo.lock (read-only, python -I): the
+# ktav package must be a git dependency on ktav-lang/rust whose source
+# resolves EXACTLY the pinned core commit. Fail closed on anything else
+# (registry source, different rev, or a missing ktav package entry). --------
+python3 -I - "$js/Cargo.toml" "$js_cargo_lock_prebuild" "$core_full" <<'PYEOF'
+import sys, tomllib
+from pathlib import Path
+manifest, lock, rev = sys.argv[1:]
+repo = 'https://github.com/ktav-lang/rust'
+dep = tomllib.loads(Path(manifest).read_text())['workspace']['dependencies']['ktav']
+if (dep.get('git'), dep.get('rev')) != (repo, rev):
+    sys.exit('ktav dependency repository or revision differs')
+entries = [p.get('source') for p in tomllib.loads(Path(lock).read_text())['package'] if p['name'] == 'ktav']
+if entries != [f'git+{repo}?rev={rev}#{rev}']:
+    sys.exit('locked ktav source differs')
+PYEOF
 
 # --- Build tools sanity (same pinned versions as the 0.8.1 pipeline). ------
 (cd "$root" && node --test ci/check-tree-sitter-icu.test.mjs)
@@ -85,8 +93,8 @@ test -s "$js_cargo_lock_prebuild"
 
 # --- Cargo lock enforcement (finding: a plain `npm run build:wasm` cannot
 # prove the Cargo invocations ran with --locked). A thin `cargo` wrapper is
-# placed FIRST on PATH for the JS-checkout build only: it records every Cargo
-# argv vector as evidence and applies an EXPLICIT allowlist:
+# placed FIRST on PATH for the JS-checkout build only: it records every
+# INTERCEPTED Cargo argv vector as evidence and applies an EXPLICIT allowlist:
 #   * lockable mutating subcommands: `build` only — a global `--locked` is
 #     inserted directly after the subcommand;
 #   * read-only probes that must pass through UNCHANGED (they do not mutate
@@ -133,11 +141,12 @@ esac
 CARGO_WRAPPER
 chmod 0755 "$wrapper_dir/cargo"
 
-# Run `npm run build:wasm` in the JS checkout with every Cargo invocation
-# forced through the wrapper; then, immediately after THIS build (not only
-# after both), prove the committed Cargo.lock is byte-identical to its
-# pre-build capture and unchanged against git. Fails closed when no locked
-# Cargo build actually ran.
+# Run `npm run build:wasm` in the JS checkout with each Cargo invocation
+# routed through the wrapper (only intercepted invocations are covered; a
+# bypass outside the wrapped PATH cannot be ruled out); then, immediately
+# after THIS build (not only after both), prove the committed Cargo.lock is
+# byte-identical to its pre-build capture and unchanged against git. Fails
+# closed when no locked Cargo build actually ran.
 run_locked_build_wasm() {
   local log="$1"
   rm -f "$log"
@@ -433,18 +442,35 @@ python3 -I "$root/ci/check-tree-sitter-runtime-notices.py" "$stage"
 (cd "$js" && npx --no-install playwright install --with-deps chromium)
 # Browser CI identity binding: pass the pre-recorded source-built web wasm
 # digest (this exact byte sequence was already cmp-proven equal to the
-# accepted producer tarball's web entry above, as data); the smoke script
-# fetches the actual assets/bundle.js response Chromium loads, extracts its
-# embedded WASM payload, and fails closed unless the digests match. It also
-# writes the evidence record consumed by the provenance artifact below. -----
+# accepted producer tarball's web entry above, as data) plus the staged
+# tree-sitter runtime/grammar digests; the smoke script fetches the actual
+# assets/bundle.js response Chromium loads, extracts its embedded WASM
+# payload, binds the successful WebAssembly instance that exported the Ktav
+# ABI (loads/dumps) to exactly those bytes and to the asserted conversion,
+# verifies the observed runtime/grammar compilations against the supplied
+# digests, and fails closed otherwise. It also writes the evidence record
+# consumed by the provenance artifact below. -----
 web_wasm_digest="$(python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$built_web_wasm")"
 # Validate the digest shape directly as exactly 64 lowercase hex characters:
 # the command substitution strips print's trailing newline, so the value is
 # 64 bytes; a byte-count check against 65 here would be wrong regardless.
 test "${#web_wasm_digest}" -eq 64 || { printf 'web wasm digest is not 64 characters\n' >&2; exit 1; }
 case "$web_wasm_digest" in *[!0-9a-f]*) printf 'web wasm digest is not lowercase hex\n' >&2; exit 1;; esac
+# Expected tree-sitter runtime/grammar wasm digests, taken from the STAGED
+# bytes: the smoke script verifies the non-converter WebAssembly compilations
+# the page actually performs against these known identities instead of
+# guessing by filename/URL.
+digest_of() {
+  python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"
+}
+runtime_wasm_digest="$(digest_of "$stage/vendor/tree-sitter/web-tree-sitter.wasm")"
+grammar_wasm_digest="$(digest_of "$stage/vendor/tree-sitter/tree-sitter-ktav.wasm")"
+for expected_wasm_digest in "$runtime_wasm_digest" "$grammar_wasm_digest"; do
+  test "${#expected_wasm_digest}" -eq 64 || { printf 'runtime/grammar wasm digest is not 64 characters\n' >&2; exit 1; }
+  case "$expected_wasm_digest" in *[!0-9a-f]*) printf 'runtime/grammar wasm digest is not lowercase hex\n' >&2; exit 1;; esac
+done
 (cd "$root" && CANDIDATE_BUNDLE_BINDING_OUT="$RUNNER_TEMP/candidate-browser-bundle-wasm-binding.json" \
-  node ci/browser-smoke-candidate.mjs "$stage" "$web_wasm_digest")
+  node ci/browser-smoke-candidate.mjs "$stage" "$web_wasm_digest" "$runtime_wasm_digest,$grammar_wasm_digest")
 test -s "$RUNNER_TEMP/candidate-browser-bundle-wasm-binding.json"
 
 # --- Exact provenance evidence artifacts. ----------------------------------
@@ -475,7 +501,7 @@ env = {
     },
     "recipe": [
         "npm ci --ignore-scripts (ktav-js checkout)",
-        "npm run build:wasm (ktav-js checkout; every Cargo invocation resolved through a lock-enforcing wrapper with an explicit allowlist: cargo build ran with an inserted --locked, read-only probes (metadata/locate-project/--version/-V/-h/help/--list) passed through unchanged, all other subcommands rejected; each argv vector logged; wasm-pack build --release crates/wasm, web + bundler targets)",
+        "npm run build:wasm (ktav-js checkout; each intercepted Cargo invocation resolved through a lock-enforcing wrapper with an explicit allowlist: cargo build ran with an inserted --locked, read-only probes (metadata/locate-project/--version/-V/-h/help/--list) passed through unchanged, all other subcommands rejected; each intercepted argv vector logged; wrapper evidence accounts only for the invocations it intercepted and cannot rule out an unwrapped bypass; wasm-pack build --release crates/wasm, web + bundler targets)",
         "npm run build:wasm (second time, determinism: web ktav_bg.wasm, bundler ktav_bg.wasm and ktav.inline.js each compared byte-for-byte; same Cargo lock wrapper)",
         "cargo about generate --locked --target wasm32-unknown-unknown (candidate about.toml override commit)",
         "tree-sitter build --wasm (twice, compared byte-for-byte)",
@@ -498,7 +524,7 @@ env = {
     },
     "cargo_lock_enforcement": {
         "method": (
-            "npm run build:wasm cannot prove --locked by itself, so a thin cargo wrapper was placed first on PATH for the ktav-js build only: it logged every Cargo argv vector, inserted --locked into each intercepted cargo build invocation directly after the build subcommand (read-only probes ran unmodified, without --locked), and failed closed on any non-lockable invocation; inert version probes (cargo --version/-V) cannot mutate Cargo.lock and were logged and passed through unchanged; no file in the JS checkout was modified"
+            "npm run build:wasm cannot prove --locked by itself, so a thin cargo wrapper was placed first on PATH for the ktav-js build only: it logged every intercepted Cargo argv vector, inserted --locked into each intercepted cargo build invocation directly after the build subcommand (read-only probes ran unmodified, without --locked), and failed closed on any non-lockable invocation; inert version probes (cargo --version/-V) cannot mutate Cargo.lock and were logged and passed through unchanged; no file in the JS checkout was modified; the wrapper evidence accounts only for the Cargo invocations it intercepted and cannot rule out an unwrapped bypass, so no no-bypass claim is made"
         ),
         "enforced": True,
         "builds": [

@@ -23,6 +23,7 @@ Purely read-only over the staging directory.
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -228,8 +229,12 @@ def verify_inline_wasm_binding(build_env, stage=None):
 def verify_browser_bundle_binding(build_env):
     """Fail closed unless the build environment records verified browser
     bundle-response evidence whose served/embedded WASM payload digest equals
-    the recorded expected source-built web wasm digest, which must itself be
-    the recorded source-built web wasm identity. Pure over the build
+    the recorded expected source-built web wasm digest (which must itself be
+    the recorded source-built web wasm identity), AND the record carries
+    successful-instantiation evidence: an observed converter wasm input
+    matching that digest, tied to exactly one successful WebAssembly
+    instance that exported the Ktav ABI functions `loads`/`dumps` and
+    performed the asserted in-browser conversion. Pure over the build
     environment dict; the staged bundle bytes are cross-checked separately."""
     browser = build_env.get("browser_bundle_identity") or {}
     record = browser.get("binding_record")
@@ -255,6 +260,113 @@ def verify_browser_bundle_binding(build_env):
         )
     if not isinstance(record.get("served_bundle_sha256"), str) or not record.get("served_bundle_sha256"):
         raise SystemExit("Browser binding record lacks the served bundle digest")
+    observed = record.get("observed_converter_wasm_input")
+    if not isinstance(observed, dict) or observed.get("sha256") != expected:
+        raise SystemExit(
+            "Browser binding record lacks observed converter wasm input evidence whose "
+            "digest equals the source-built web wasm digest; the successful in-browser "
+            "conversion is unproven"
+        )
+    instance = observed.get("successful_instance")
+    if not isinstance(instance, dict) or instance.get("verified") is not True:
+        raise SystemExit(
+            "Browser binding record lacks successful converter WebAssembly instance evidence"
+        )
+    if instance.get("module_sha256") != expected:
+        raise SystemExit(
+            "The successful converter WebAssembly instance is not tied to the "
+            "source-built web wasm bytes"
+        )
+    exports = instance.get("exports")
+    if not isinstance(exports, list) or not {"loads", "dumps"}.issubset(exports):
+        raise SystemExit(
+            "The successful converter WebAssembly instance does not export the Ktav "
+            "ABI functions loads/dumps"
+        )
+    if instance.get("performed_conversion") is not True:
+        raise SystemExit(
+            "The successful converter WebAssembly instance did not perform the "
+            "asserted in-browser conversion"
+        )
+    # Instance-identity gating: digest alone cannot distinguish two instances
+    # built from identical wasm bytes, so the record must carry a positive
+    # instance_id minted after successful instantiation, and every exported
+    # call must be bound to that exact id.
+    instance_id = instance.get("instance_id")
+    if not isinstance(instance_id, int) or isinstance(instance_id, bool) or instance_id <= 0:
+        raise SystemExit(
+            "Browser binding record's successful converter instance lacks a "
+            "valid positive instance_id; digest-only identity cannot prove the "
+            "calls came from one particular successful instance"
+        )
+    exported_calls = instance.get("exported_calls")
+    if not isinstance(exported_calls, list) or not exported_calls:
+        raise SystemExit(
+            "Browser binding record lacks observed use of the converter instance's "
+            "exported Ktav ABI functions"
+        )
+    for call in exported_calls:
+        if (
+            not isinstance(call, dict)
+            or call.get("instance_id") != instance_id
+            or not isinstance(call.get("name"), str)
+            or not call.get("name")
+        ):
+            raise SystemExit(
+                "Browser binding record's exported-call evidence is not bound to "
+                "the successful converter instance's instance_id (absent, "
+                "invalid, or tied to another instance)"
+            )
+    # Instance-bound converter proof: BOTH Ktav ABI functions loads AND dumps
+    # must have been called on this exact successful instance — any other
+    # export function does not prove a conversion occurred.
+    call_names = {call.get("name") for call in exported_calls}
+    if not {"loads", "dumps"}.issubset(call_names):
+        raise SystemExit(
+            "Browser binding record's exported-call evidence does not show "
+            "both Ktav ABI calls loads and dumps on the successful converter "
+            "instance; a conversion is not proven"
+        )
+    # The page compiles exactly the converter wasm plus the tree-sitter
+    # runtime and grammar wasm: require exactly two DISTINCT expected
+    # non-converter identities, each actually compiled, and no unknown
+    # compilation input at all; fail closed otherwise.
+    expected_runtime_grammar = record.get("expected_runtime_grammar_wasm_sha256s")
+    if (
+        not isinstance(expected_runtime_grammar, list)
+        or len(expected_runtime_grammar) != 2
+        or len(set(expected_runtime_grammar)) != 2
+        or any(
+            not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            for digest in expected_runtime_grammar
+        )
+    ):
+        raise SystemExit(
+            "Browser binding record must carry exactly two distinct expected "
+            "tree-sitter runtime/grammar wasm digests"
+        )
+    observed_runtime_grammar = record.get("observed_runtime_grammar_wasm_inputs")
+    if not isinstance(observed_runtime_grammar, list):
+        raise SystemExit(
+            "Browser binding record lacks observed tree-sitter runtime/grammar "
+            "wasm compilation inputs"
+        )
+    observed_digests = {
+        entry.get("sha256") for entry in observed_runtime_grammar
+    }
+    if observed_digests != set(expected_runtime_grammar):
+        raise SystemExit(
+            "Observed non-converter wasm compilation inputs %s do not exactly "
+            "match the two expected tree-sitter runtime/grammar digests %s"
+            % (sorted(d or "" for d in observed_digests), sorted(expected_runtime_grammar))
+        )
+    compilation_count = record.get("observed_wasm_compilation_count")
+    if compilation_count != len(observed_runtime_grammar) + 1:
+        raise SystemExit(
+            "Browser binding record observed %r wasm compilations; expected "
+            "exactly the converter plus the runtime and grammar (%d)"
+            % (compilation_count, len(observed_runtime_grammar) + 1)
+        )
     return record
 
 
@@ -414,7 +526,10 @@ def main(argv):
                 "closed on any drift; the builds themselves ran under a lock-enforcing cargo "
                 "wrapper that inserted --locked into each intercepted cargo build "
                 "invocation (read-only allowlisted probes ran unmodified, without "
-                "--locked) and logged each argv vector; the producer run's own lock usage was not observed and is "
+                "--locked) and logged each intercepted argv vector; the wrapper "
+                "evidence accounts only for the Cargo invocations it intercepted "
+                "and cannot rule out an unwrapped bypass, so no no-bypass claim "
+                "is made; the producer run's own lock usage was not observed and is "
                 "not claimed"
             ),
             "identity": identity(cargo_lock_raw),

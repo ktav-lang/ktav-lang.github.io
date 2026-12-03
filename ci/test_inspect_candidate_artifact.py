@@ -5,6 +5,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -236,6 +237,40 @@ class InspectCandidateArtifactTest(unittest.TestCase):
             archive = build_artifact(tmp, tarball_count=3)
             with self.assertRaises(SystemExit):
                 inspect_candidate_artifact.inspect(archive, tmp / "tarball", INPUTS, EXPECTED)
+
+    def test_rejects_duplicate_zip_member_names(self):
+        # Negative fixture: zipfile itself only warns about a duplicated
+        # central-directory entry name but still writes it, so the artifact
+        # zip can carry two entries under one name. The inspector must fail
+        # closed with the specific duplicate-path error BEFORE the tarball
+        # count/dict inventory runs, not silently pick one entry.
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = Path(raw)
+            payload = main_tarball()
+            with warnings.catch_warnings():
+                # zipfile warns ("Duplicate name: ...") but still creates the
+                # duplicate entry; the warning is expected in this fixture.
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(tmp / "artifact.zip", "w") as zip_file:
+                    for index in range(8):
+                        zip_file.writestr(
+                            f"packages/p-{index}.tgz",
+                            main_tarball(name=f"@example/ktav-platform-{index}"),
+                        )
+                    zip_file.writestr("packages/ktav-0.9.0.tgz", payload)
+                    zip_file.writestr("packages/ktav-0.9.0.tgz", b"tampered duplicate bytes")
+                    zip_file.writestr(
+                        "packages/native-npm-release-manifest.json",
+                        json.dumps({"tarballs": sorted(zip_file.namelist())}).encode(),
+                    )
+            with zipfile.ZipFile(tmp / "artifact.zip") as zip_file:
+                self.assertEqual(
+                    len(zip_file.namelist()), len(set(zip_file.namelist())) + 1,
+                    "fixture must actually contain a duplicated member name",
+                )
+            with self.assertRaises(SystemExit) as caught:
+                inspect_candidate_artifact.inspect(tmp / "artifact.zip", tmp / "tarball", INPUTS, EXPECTED)
+            self.assertIn("Duplicate ZIP member name", str(caught.exception))
 
     def test_rejects_missing_native_manifest(self):
         with tempfile.TemporaryDirectory() as raw:

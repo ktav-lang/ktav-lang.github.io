@@ -77,9 +77,9 @@ def provenance_section(inputs):
         "<ul>",
         f'<li>ktav-js candidate source: {commit_anchor(inputs["js"], "pinned commit")}</li>',
         f'<li>tree-sitter grammar candidate source: {commit_anchor(inputs["grammar"], "pinned commit")}</li>',
-        f'<li>spec: {commit_anchor(inputs["spec"], "pinned candidate spec commit (0.9 draft; not a published release)")} — '
+        f'<li>spec: {commit_anchor(inputs["spec"], "pinned candidate spec commit (0.9 draft; not a published release); same test corpus as the ktav-js submodule gitlink")} — '
         'the spec links on this page are stable-0.8-only</li>',
-        f'<li>core (submodule of ktav-js): {commit_anchor(inputs["core"], "pinned commit")}</li>',
+        f'<li>core: {commit_anchor(inputs["core"], "pinned commit; Cargo git dependency of ktav-js (Cargo.toml + committed pre-build Cargo.lock), not a submodule")}</li>',
         f'<li>Accepted JS candidate build: <a href="{RUN_URL}">{run["repo"]} run {RUN_ID}</a>, '
         f'artifact <code>{ARTIFACT}</code> (<strong>comparison-only</strong> source/CI artifact used to '
         'verify the independent rebuild; not a reproduction source or download)</li>',
@@ -93,7 +93,8 @@ def provenance_section(inputs):
         "published release version, and do not install the staged 0.9.0 "
         "candidate WASM/grammar. To reproduce the candidate, clone the "
         "pinned sources at the exact commits listed above (ktav-lang/js with "
-        "its pinned core submodule, ktav-lang/tree-sitter-ktav, and the spec) "
+        "its pinned spec submodule and its Cargo-pinned ktav core git "
+        "dependency, ktav-lang/tree-sitter-ktav, and the spec commit) "
         "and run the exact CI build recipe recorded in the candidate "
         "provenance (<code>ci/build-site-0.9.0-candidate.sh</code> in the "
         "site repository: npm ci --ignore-scripts, wasm-pack build of "

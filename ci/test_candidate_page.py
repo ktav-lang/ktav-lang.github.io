@@ -8,7 +8,7 @@ import candidate_page
 
 INPUTS = {
     "js": {"repo": "ktav-lang/js", "short": "ae91b6a", "full": "a" * 40},
-    "spec": {"repo": "ktav-lang/spec", "short": "6390786", "full": "b" * 40},
+    "spec": {"repo": "ktav-lang/spec", "short": "6390786", "full": "6390786b6de71823d8cae496e5e270bd10950238"},
     "grammar": {"repo": "ktav-lang/tree-sitter-ktav", "short": "914b245", "full": "c" * 40},
     "core": {"repo": "ktav-lang/rust", "short": "c1d569f", "full": "c1d569f60b7f64fe94b5f022082a52c0bcac194e"},
     "run": {"repo": "ktav-lang/js", "id": "47119177410", "artifact": "native-npm-release-packages"},
@@ -55,6 +55,16 @@ class CandidatePageTest(unittest.TestCase):
         self.assertIn('"softwareVersion": "0.9.0-candidate"', self.page)
         self.assertNotIn('"softwareVersion": "0.8.0"', self.page)
 
+    def test_core_and_spec_identities_are_distinct_and_correctly_attributed(self):
+        # Finding: the core is a Cargo git dependency of ktav-js, NOT a
+        # submodule; the two spec revisions share a test corpus. The
+        # staged page must never call the spec link the core or claim the
+        # core is a submodule.
+        self.assertNotIn("core (submodule of ktav-js)", self.page)
+        self.assertIn("Cargo git dependency of ktav-js", self.page)
+        self.assertIn("not a submodule", self.page)
+        self.assertIn("the ktav-js submodule gitlink", self.page)
+
     def test_pins_provenance_commits_and_accepted_run(self):
         for ref in ("js", "spec", "grammar", "core"):
             self.assertIn(f"https://github.com/{INPUTS[ref]['repo']}/commit/{INPUTS[ref]['full']}", self.page)
@@ -64,6 +74,19 @@ class CandidatePageTest(unittest.TestCase):
         # offered as a reproduction path.
         self.assertIn("comparison-only", self.page)
         self.assertNotIn("gh run download", self.page)
+
+    def test_core_provenance_anchor_is_the_exact_full_sha_url(self):
+        # The generated provenance anchor for the core commit must be exactly
+        # the full-SHA URL, not merely a string that contains the short prefix
+        # or a suffix match: assert the complete href verbatim and that it
+        # occurs exactly once.
+        core = INPUTS["core"]
+        expected_href = f'href="https://github.com/{core["repo"]}/commit/{core["full"]}"'
+        self.assertIn(expected_href, self.page)
+        self.assertEqual(self.page.count(expected_href), 1)
+        # Guard against a short/partial SHA anchor that merely contains the
+        # short form (e.g. .../commit/c1d569f) instead of the full SHA.
+        self.assertNotIn(f"/commit/{core['short']}\"", self.page)
 
     def test_no_live_090_release_or_package_claims(self):
         for pattern in candidate_page.FORBIDDEN:

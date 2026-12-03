@@ -103,18 +103,27 @@ writes the wasm to `playground/out/`; copy it together with
 
 `.github/workflows/site-0.9.0-candidate.yml` stages a **candidate** 0.9.0
 playground without deploying anything (`contents: read` plus `actions: read`,
-uploads artifacts only). It pins candidate sources (ktav-js `ae91b6a`, core `c1d569f`,
-tree-sitter-ktav `914b245`, spec `6390786`), downloads the accepted JS
+uploads artifacts only). It pins candidate sources (ktav-js `ae91b6a`; core
+commit `c1d569f60b7f64fe94b5f022082a52c0bcac194e` of `ktav-lang/rust`, a
+Cargo git dependency pinned by the checkout's `Cargo.toml` and committed
+pre-build `Cargo.lock`, not a submodule; tree-sitter-ktav `914b245`; spec
+`6390786` and JS spec gitlink `a452756`, both checked against corpus tree
+`3946b170dede020b7229b92f1b21165f820015a8`), downloads the accepted JS
 candidate build artifact `native-npm-release-packages` (nine npm tarballs plus
 `native-npm-release-manifest.json`; there is **no** standalone
 `ktav.inline.js` in it) from ktav-lang/js run 47119177410 into a fresh empty
 directory and uses it **as data only** (parse/copy/hash; never executed or
 imported; that producer artifact is comparison data — it is not a
 publication, reproduction source or download, and the staged page is the
-only 0.9.0 **site** candidate). The converter/WASM is built in CI from the
+staged 0.9.0 **site** candidate). The converter/WASM is built in CI from the
 pinned checked-out JS source with a sha256-pinned wasm-pack/wasm-bindgen
-toolchain, every Cargo invocation forced through a lock-enforcing wrapper
-that inserts global `--locked` and logs each argv vector (with per-build
+toolchain, only the invocations that resolve to the lock-enforcing wrapper
+through its PATH interception are evidenced: the wrapper inserts `--locked`
+only into allowlisted `cargo build` invocations and logs each intercepted
+argv vector (read-only allowlisted probes run unmodified,
+without `--locked`; the wrapper evidence accounts only for the invocations it
+intercepts and cannot prove that no Cargo invocation bypassed the wrapped
+PATH — it is not evidence about every Cargo invocation, with per-build
 `Cargo.lock` cmp + `git diff --exit-code` proof, sanitized into the
 provenance artifact), built twice and compared byte-for-byte, and its wasm
 bytes are compared against the main package tarball's wasm entries selected
@@ -122,7 +131,11 @@ from the nine packages; only the source-built candidate is staged and
 smoked (Node and real-browser via `ci/browser-smoke-candidate.mjs`, which
 additionally binds the WASM payload embedded in the actual served
 `assets/bundle.js` response to the pre-recorded source-built web wasm
-digest). The GitHub token is unset from the
+digest). The browser smoke additionally requires the successful WebAssembly
+instance that exported the Ktav ABI functions `loads`/`dumps` to be created
+from exactly those bytes and to perform the asserted conversion, and verifies
+the observed tree-sitter runtime/grammar compilations against the staged
+runtime/grammar digests. The GitHub token is unset from the
 environment before every npm/Node/cargo/build/browser step and never reaches
 the browser process. `ci/candidate_provenance.py` emits exact hashes,
 licenses, both candidate lockfiles, the build environment (toolchain, recipe,
