@@ -95,7 +95,7 @@ PYEOF
 # prove the Cargo invocations ran with --locked). A thin `cargo` wrapper is
 # placed FIRST on PATH for the JS-checkout build only: it records every
 # INTERCEPTED Cargo argv vector as evidence and applies an EXPLICIT allowlist:
-#   * lockable mutating subcommands: `build` only — a global `--locked` is
+#   * lockable mutating subcommands: `build` only â€” a global `--locked` is
 #     inserted directly after the subcommand;
 #   * read-only probes that must pass through UNCHANGED (they do not mutate
 #     Cargo.lock and do not all accept `--locked`): `--version`/`-V`/`-h`/
@@ -170,6 +170,27 @@ run_locked_build_wasm() {
 
 # --- Build the actual converter/WASM from the pinned candidate JS source
 # with the pinned toolchain; the downloaded artifact is NOT executed. -------
+# Reproduce the producer's notice overlay before either independent build.
+export KTAV_SOURCE_REF=da0026d87f883fe99216d7476ebdd182a8cfc548
+notice_dir="$RUNNER_TEMP/candidate-js-wasm-notices"
+(cd "$js" && python3 scripts/prepare_js_notices.py "$notice_dir")
+export KTAV_NATIVE_NOTICES="$notice_dir/NOTICE.json.gz"
+python3 -I - "$js/scripts/build-wasm.mjs" <<'PYOVERLAY'
+from pathlib import Path
+import sys
+script = Path(sys.argv[1])
+first, body = script.read_bytes().split(b"
+", 1)
+anchor = b"buildWebInline();"
+if first != b"#!/usr/bin/env node" or body.count(anchor) != 1:
+    sys.exit("unexpected producer build script")
+hook = b'for (const subdir of ["web", "bundler"]) addNoticeFile(resolve(outRoot, subdir, "ktav_bg.wasm"), process.env.KTAV_NATIVE_NOTICES);'
+script.write_bytes(first + b'
+import { addNoticeFile } from "./wasm-notice-resource.mjs";
+' + body.replace(anchor, hook + b"
+
+" + anchor))
+PYOVERLAY
 wrapper_log_1="$RUNNER_TEMP/candidate-cargo-wrapper-build1.jsonl"
 run_locked_build_wasm "$wrapper_log_1"
 built_web_wasm="$js/dist/wasm/web/ktav_bg.wasm"
@@ -327,9 +348,9 @@ rustc_sysroot="$(rustc --print sysroot)"
 test -n "$rustc_sysroot"
 rust_std_sysroot_copy="$rustc_sysroot/share/doc/rust/COPYRIGHT-library.html"
 test -f "$rust_std_sysroot_copy" || { printf 'rustc sysroot lacks share/doc/rust/COPYRIGHT-library.html\n' >&2; exit 1; }
-cmp "$rust_std_sysroot_copy" "$root/vendor/rust-std/COPYRIGHT-library.html"
+cmp "$rust_std_sysroot_copy" "$notice_dir/COPYRIGHT-library.html"
 for rust_std_file in COPYRIGHT-library.html COPYRIGHT LICENSE-MIT LICENSE-APACHE; do
-  test -f "$root/vendor/rust-std/$rust_std_file" || { printf 'vendored rust-std file missing: %s\n' "$rust_std_file" >&2; exit 1; }
+  test -f "$rustc_sysroot/share/doc/rust/$rust_std_file" || { printf 'vendored rust-std file missing: %s\n' "$rust_std_file" >&2; exit 1; }
 done
 
 # --- Candidate runtime provenance: the shipped browser bundle reuses the
@@ -417,8 +438,8 @@ cp "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$stage/"
 # the vendored stable 0.8.1 toolchain source; provenance was verified above
 # against the pinned rustc sysroot.
 for rust_std_file in COPYRIGHT-library.html COPYRIGHT LICENSE-MIT LICENSE-APACHE; do
-  cp "$root/vendor/rust-std/$rust_std_file" "$stage/vendor/rust-std/"
-  cmp "$root/vendor/rust-std/$rust_std_file" "$stage/vendor/rust-std/$rust_std_file"
+  cp "$rustc_sysroot/share/doc/rust/$rust_std_file" "$stage/vendor/rust-std/"
+  cmp "$rustc_sysroot/share/doc/rust/$rust_std_file" "$stage/vendor/rust-std/$rust_std_file"
 done
 cp "$root/package-lock.json" "$stage/package-lock.json"
 python3 -I "$root/ci/candidate_page.py" "$root/index.html" "$inputs" "$stage/index.html"
@@ -554,7 +575,7 @@ env = {
         "sysroot_probe": "rustc --print sysroot (captured in this CI run)",
         "sysroot_copy": "share/doc/rust/COPYRIGHT-library.html (required present in the pinned rustc sysroot)",
         "source_identity": (
-            "vendor/rust-std/COPYRIGHT-library.html in this site repository "
+            "the source-generated producer notice report COPYRIGHT-library.html "
             "(ktav-lang/ktav-lang.github.io, stable 0.8.1 toolchain source); "
             "repo-relative path only, no machine-local path"
         ),

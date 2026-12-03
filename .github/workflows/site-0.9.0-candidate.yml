@@ -184,8 +184,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.1'
-      - uses: dtolnay/rust-toolchain@1.88.0
+      - uses: dtolnay/rust-toolchain@1.99.1
         with:
+          components: rust-docs
           targets: wasm32-unknown-unknown
       - name: Install verified build tools
         shell: bash
@@ -215,16 +216,16 @@ jobs:
 
           wp_archive="$(mktemp -d "$RUNNER_TEMP/wasm-pack-download.XXXXXX")"
           wp_tools="$(mktemp -d "$RUNNER_TEMP/wasm-pack-tools.XXXXXX")"
-          curl -fsSL https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz -o "$wp_archive/archive.tar.gz"
-          printf '%s  %s\n' c539d91ccab2591a7e975bcf82c82e1911b03335c80aa83d67ad25ed2ad06539 "$wp_archive/archive.tar.gz" | sha256sum --check
+          curl -fsSL https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz -o "$wp_archive/archive.tar.gz"
+          printf '%s  %s\n' 410101009739b9d01c7d5affaaad6e9c9a24b4cba6791a4805db8e89b9bf7af2 "$wp_archive/archive.tar.gz" | sha256sum --check
           tar -xzf "$wp_archive/archive.tar.gz" --strip-components=1 -C "$wp_tools"
 
           wb_archive="$(mktemp -d "$RUNNER_TEMP/wasm-bindgen-download.XXXXXX")"
           wb_tools="$(mktemp -d "$RUNNER_TEMP/wasm-bindgen-tools.XXXXXX")"
           # Version pinned to match provenance/wasm-bindgen.txt; wasm-pack
           # uses the CLI already on PATH instead of downloading one.
-          curl -fsSL https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.117/wasm-bindgen-0.2.117-x86_64-unknown-linux-musl.tar.gz -o "$wb_archive/archive.tar.gz"
-          printf '%s  %s\n' 97f527f7c7956f69a88a4bdb5176142ebc4e255c2dbe3805ec4f373421028240 "$wb_archive/archive.tar.gz" | sha256sum --check
+          curl -fsSL https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz -o "$wb_archive/archive.tar.gz"
+          printf '%s  %s\n' 82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e "$wb_archive/archive.tar.gz" | sha256sum --check
           tar -xzf "$wb_archive/archive.tar.gz" --strip-components=1 -C "$wb_tools"
           printf '%s\n%s\n' "$wp_tools" "$wb_tools" >> "$GITHUB_PATH"
       - name: Stage and verify 0.9.0 candidate
