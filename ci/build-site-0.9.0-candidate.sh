@@ -175,6 +175,21 @@ export KTAV_SOURCE_REF=da0026d87f883fe99216d7476ebdd182a8cfc548
 notice_dir="$RUNNER_TEMP/candidate-js-wasm-notices"
 (cd "$js" && python3 scripts/prepare_js_notices.py "$notice_dir")
 export KTAV_NATIVE_NOTICES="$notice_dir/NOTICE.json.gz"
+# Python/zlib versions can emit different OS bytes for gzip.compress(mtime=0).
+python3 -I - "$notice_dir" <<'PYGZIP'
+import gzip, hashlib, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+raw = (root / 'NOTICE.json').read_bytes()
+path = root / 'NOTICE.json.gz'
+encoded = path.read_bytes()
+if hashlib.sha256(raw).hexdigest() != 'b6b1d49b4af56ce141d7da8894ae8f0eb92dc52e48c4a75116c9b342100e5765' or gzip.decompress(encoded) != raw:
+    sys.exit('Generated notice content differs from the accepted producer notice')
+canonical = encoded[:9] + bytes([255]) + encoded[10:]
+if hashlib.sha256(canonical).hexdigest() != '18ec066bd011d7fb3df2b6c6bf0ef174a458c25b875105e0481cde4ce742d51e':
+    sys.exit('Generated notice compression differs beyond the gzip OS byte')
+path.write_bytes(canonical)
+PYGZIP
 python3 -I - "$js/scripts/build-wasm.mjs" <<'PYOVERLAY'
 from pathlib import Path
 import sys
