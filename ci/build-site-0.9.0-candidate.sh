@@ -314,9 +314,10 @@ cmp "$built_web_wasm" "$artifact_ext/tarball/$web_member"
 cmp "$built_bundler_wasm" "$artifact_ext/tarball/$bundler_member"
 
 # --- Candidate grammar wasm built twice from the pinned grammar commit. ----
+grammar_epoch="$(git -C "$grammar" log -1 --format=%ct HEAD)"
 build_grammar() (
   cd "$grammar"
-  SOURCE_DATE_EPOCH="$(git log -1 --format=%ct HEAD)" tree-sitter build --wasm -o "$RUNNER_TEMP/candidate-grammar.wasm"
+  SOURCE_DATE_EPOCH="$grammar_epoch" tree-sitter build --wasm -o "$RUNNER_TEMP/candidate-grammar.wasm"
 )
 build_grammar
 mv "$RUNNER_TEMP/candidate-grammar.wasm" "$RUNNER_TEMP/candidate-grammar-first.wasm"
@@ -326,7 +327,7 @@ cmp "$RUNNER_TEMP/candidate-grammar-first.wasm" "$RUNNER_TEMP/candidate-grammar.
 evidence="$RUNNER_TEMP/grammar-compiler-evidence"
 # Candidate-only evidence: binds to the resolved candidate grammar full SHA
 # from the pinned inputs and to the sha256 of the actual candidate bytes.
-python3 -I "$root/ci/grammar-compiler-evidence-candidate.py" "$grammar" \
+SOURCE_DATE_EPOCH="$grammar_epoch" python3 -I "$root/ci/grammar-compiler-evidence-candidate.py" "$grammar" \
   "$RUNNER_TEMP/candidate-grammar.wasm" "$TREE_SITTER_WASI_SDK_PATH" "$evidence" "$inputs"
 
 # --- Candidate dependency license notices (candidate Cargo graph). ---------
