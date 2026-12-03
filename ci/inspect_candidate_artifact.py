@@ -330,7 +330,7 @@ def inspect(
                 package_members = [
                     m.name
                     for m in tar.getmembers()
-                    if m.isreg() and m.count("/") == 1 and m.endswith("package.json")
+                    if m.isreg() and m.name == "package/package.json"
                 ]
                 if len(package_members) != 1:
                     raise SystemExit(
@@ -368,12 +368,12 @@ def inspect(
     with tarfile.open(tarball_path, "r:gz") as tar:
         members = precheck_tar(tar)
         package_members = [
-            m.name for m in members if m.isreg() and m.count("/") == 1 and m.endswith("package.json")
+            m.name for m in members if m.isreg() and m.name == "package/package.json"
         ]
         if len(package_members) != 1:
             raise SystemExit(f"Expected exactly one top-level package.json in tarball, found: {package_members}")
         legal = [
-            m.name for m in members if m.isreg() and m.count("/") == 1 and is_legal_file(m.name)
+            m.name for m in members if m.isreg() and m.name.count("/") == 1 and is_legal_file(m.name)
         ]
         if not legal:
             raise SystemExit(
