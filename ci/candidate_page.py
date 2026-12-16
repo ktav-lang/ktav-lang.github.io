@@ -1,14 +1,4 @@
-"""Transform the public 0.8.1 page into the staged 0.9.0 candidate page.
-
-The public page bytes are never modified: the transform runs on a copy that
-only exists inside the CI staging directory, and the result is loudly
-labelled as an unreleased candidate. The public page's unversioned install
-snippets are kept as unchanged public 0.8.1-page content (they are not
-necessarily pinned to 0.8.1 and do not install the staged candidate), and
-source/CI-artifact-only commands for 0.9.0 are added — no fabricated
-release or registry URLs.
-"""
-
+"""Stage a private site preview using the published libraries."""
 import html
 import json
 import sys
@@ -32,35 +22,31 @@ GRAIN = '<div class="bg-grain"></div>'
 BODY_END = "</body>"
 
 CANDIDATE_VERSION = "0.9.0"
-RUN_ID = "47119177410"
-RUN_URL = "https://github.com/ktav-lang/js/actions/runs/47119177410"
+RUN_ID = "49731997870"
+RUN_URL = "https://github.com/ktav-lang/js/actions/runs/49731997870"
 ARTIFACT = "native-npm-release-packages"
 
 # Nothing on the candidate page may present a 0.9.0 release or registry
 # package as live.
-FORBIDDEN = (
-    "releases/download/v0.9.0",
-    "io.github.ktav-lang:ktav:0.9.0",
-    "ktav@0.9.0",
-    "ktav==0.9.0",
-    "ktav-lang.github.io/0.9.0",
-)
+FORBIDDEN = ("releases/download/v0.9.0", "ktav-lang.github.io/0.9.0")
+INSTALL = {
+    "cargo add ktav": "cargo add ktav@0.9.0",
+    "npm i @ktav-lang/ktav": "npm i @ktav-lang/ktav@0.9.0",
+    "pip install ktav": "pip install ktav==0.9.0",
+    "go get github.com/ktav-lang/golang": "go get github.com/ktav-lang/golang@v0.9.0",
+    "composer require ktav-lang/ktav": "composer require ktav-lang/ktav:0.9.0",
+    "io.github.ktav-lang:ktav:0.8.1": "io.github.ktav-lang:ktav:0.9.0",
+    "dotnet add package Ktav": "dotnet add package Ktav --version 0.9.0",
+}
 
 BANNER = (
-    '<section id="candidate-banner" class="glass rounded-3xl px-5 py-4 max-w-6xl mx-auto mt-4" '
-    'style="border:1px solid #f59e0b55">'
-    '<strong>0.9.0 candidate — not released.</strong> '
-    'This staged page runs the ktav <strong>0.9.0 candidate</strong> WASM converter and tree-sitter '
-    'grammar, built in CI from pinned sources. No 0.9.0 packages have been published to registries, and '
-    'no 0.9.0 editor plugins or releases have been published either; the staged 0.9.0 <strong>site</strong> '
-    'candidate is this staged CI build. (The accepted related producer CI run produced a 0.9.0 npm package '
-    'tarball artifact; it is retained strictly as comparison data and is neither published, downloaded nor '
-    'staged here.) The install commands and editor plugin links on this page are unchanged public '
-    '0.8.1-page content copied verbatim; they are not necessarily pinned to the 0.8.1 release and they do not '
-    'install the staged 0.9.0 WASM/grammar candidate. The specification links on this page point to the '
-    '<strong>stable 0.8</strong> specification only; the candidate implements the pinned candidate spec '
-    'commit listed below (a 0.9 draft), which is not a published specification release.'
-    '</section>'
+    '<section id="candidate-banner" class="glass rounded-3xl px-5 py-4 max-w-6xl mx-auto mt-4">'
+    '<strong>Site 0.9.0 candidate — not released.</strong> '
+    'This staged page runs the ktav 0.9.0 WASM converter. The Rust, Go, Java, PHP, C#, '
+    'JavaScript/TypeScript and Python libraries are published. The standalone language server '
+    '<a href="https://crates.io/crates/ktav-lsp/0.9.0">ktav-lsp 0.9.0</a> is available on crates.io. '
+    'The IDE downloads remain at '
+    '0.8.1. The 0.9 diagnostic specification is still a draft.</section>'
 )
 
 
@@ -75,29 +61,20 @@ def provenance_section(inputs):
         '<section id="candidate-provenance" class="max-w-6xl mx-auto px-5 pb-12 text-xs" style="color:var(--ink-faint)">',
         '<h2 class="text-base font-bold" style="color:var(--ink-dim)">Candidate provenance (0.9.0 — not released)</h2>',
         "<ul>",
-        f'<li>ktav-js candidate source: {commit_anchor(inputs["js"], "pinned commit")}</li>',
+        f'<li>ktav-js release source: {commit_anchor(inputs["js"], "pinned commit")}</li>',
         f'<li>tree-sitter grammar candidate source: {commit_anchor(inputs["grammar"], "pinned commit")}</li>',
         f'<li>spec: {commit_anchor(inputs["spec"], "pinned candidate spec commit (0.9 draft; not a published release); same test corpus as the ktav-js submodule gitlink")} — '
         'the spec links on this page are stable-0.8-only</li>',
-        f'<li>core: {commit_anchor(inputs["core"], "pinned commit; Cargo git dependency of ktav-js (Cargo.toml + committed pre-build Cargo.lock), not a submodule")}</li>',
-        f'<li>Accepted JS candidate build: <a href="{RUN_URL}">{run["repo"]} run {RUN_ID}</a>, '
+        f'<li>core: {commit_anchor(inputs["core"], "pinned commit; crates.io dependency of ktav-js (Cargo.toml + committed pre-build Cargo.lock), not a submodule")}</li>',
+        f'<li>JS release build: <a href="{RUN_URL}">{run["repo"]} run {RUN_ID}</a>, '
         f'artifact <code>{ARTIFACT}</code> (<strong>comparison-only</strong> source/CI artifact used to '
         'verify the independent rebuild; not a reproduction source or download)</li>',
         "</ul>",
-        "<p>0.9.0 is <strong>not published</strong>: no 0.9.0 npm, crates.io, plugin or release downloads have "
-        "been published to any registry; the staged 0.9.0 <strong>site</strong> candidate is the staged CI build above. "
-        "The accepted producer CI run's artifact does contain 0.9.0 npm package tarballs, but it is used strictly "
-        "as comparison data and is not a publication, reproduction source or download. The install commands and editor plugin links on this page are copied "
-        "unchanged from the public 0.8.1 page; they are unchanged public "
-        "0.8.1-page content, are not necessarily pinned to an exact "
-        "published release version, and do not install the staged 0.9.0 "
-        "candidate WASM/grammar. To reproduce the candidate, clone the "
-        "pinned sources at the exact commits listed above (ktav-lang/js with "
-        "its pinned spec submodule and its Cargo-pinned ktav core git "
-        "dependency, ktav-lang/tree-sitter-ktav, and the spec commit) "
+        "<p>To reproduce this preview, use the pinned JS and grammar commits, the spec submodule "
+        "and the locked ktav 0.9.0 crate from crates.io, "
         "and run the exact CI build recipe recorded in the candidate "
         "provenance (<code>ci/build-site-0.9.0-candidate.sh</code> in the "
-        "site repository: npm ci --ignore-scripts, wasm-pack build of "
+        "site repository: npm ci --ignore-scripts for the isolated JS build tools, wasm-pack build of "
         "crates/wasm for the web and bundler targets with the pinned "
         "toolchain, cargo about generate --locked, tree-sitter build --wasm, "
         "and the esbuild bundle step). The run/artifact link above is "
@@ -147,6 +124,10 @@ def apply(source, inputs):
     if page.count(I18N_HREF) != 3:
         raise SystemExit(f"Expected exactly three i18n spec href bindings, found {page.count(I18N_HREF)}")
     page = page.replace(I18N_HREF, "")
+    for old, new in INSTALL.items():
+        if page.count(old) != 2:
+            raise SystemExit(f"Expected one visible and one copyable install command: {old}")
+        page = page.replace(old, new)
     for pattern in FORBIDDEN:
         if pattern in page:
             raise SystemExit(f"Candidate page presents a 0.9.0 release/package as live: {pattern}")

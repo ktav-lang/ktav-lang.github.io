@@ -4,7 +4,7 @@ set -euo pipefail
 root="$GITHUB_WORKSPACE"
 js="$root/_sources/ktav-js"
 grammar="$root/_sources/tree-sitter-ktav"
-run_id=47119177410
+run_id=49731997870
 artifact_name=native-npm-release-packages
 
 # --- Credentials are restricted to the two gh artifact-metadata calls below.
@@ -27,20 +27,17 @@ test -s "$inputs"
 artifact_report="$RUNNER_TEMP/candidate-artifact.json"
 artifact_dir="$(mktemp -d "$RUNNER_TEMP/candidate-artifact-download.XXXXXX")"
 artifact_ext="$(mktemp -d "$RUNNER_TEMP/candidate-artifact-extract.XXXXXX")"
-gh_api "repos/ktav-lang/js/actions/runs/$run_id/artifacts" --jq ".artifacts[] | select(.name == \"$artifact_name\") | .id" > "$RUNNER_TEMP/candidate-artifact-id.txt"
+gh_api "repos/ktav-lang/js/actions/runs/$run_id/artifacts?per_page=100" --jq ".artifacts[] | select(.name == \"$artifact_name\") | .id" > "$RUNNER_TEMP/candidate-artifact-id.txt"
 artifact_id="$(cat "$RUNNER_TEMP/candidate-artifact-id.txt")"
-test -n "$artifact_id"
+test "$artifact_id" = 16969066547
 GH_TOKEN="$candidate_token" gh api "repos/ktav-lang/js/actions/artifacts/$artifact_id/zip" > "$artifact_dir/artifact.zip"
+printf '%s  %s\n' 7be3b39a70dfc71b0a5886fd94da97362f5c3239aeed37747207eedbdbb7a229 "$artifact_dir/artifact.zip" | sha256sum -c -
 
-# --- Candidate source identities. The core is NOT a submodule: it is a
-# Cargo git dependency of ktav-js (pinned by Cargo.toml and the committed
-# pre-build Cargo.lock). The single ktav-js submodule is the SPEC gitlink;
-# it is verified separately against the resolved full spec commit AND its
-# exact expected tree SHA. The two identities are never conflated. --------
 core_full="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["core"]["full"])' "$inputs")"
 spec_full="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["spec"]["full"])' "$inputs")"
-spec_gitlink=a45275688557dc9ecc24a82afb491dd46e615d4d
-corpus_tree=3946b170dede020b7229b92f1b21165f820015a8
+spec_gitlink=e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
+corpus_tree=a6dd5b4cb5cfcebcd117499f4f628e987ee9b77e
+test "$spec_full" = "$spec_gitlink"
 test "$(git -C "$js" rev-parse HEAD:spec)" = "$spec_gitlink"
 test "$(git -C "$js/spec" rev-parse HEAD)" = "$spec_gitlink"
 test "$(git -C "$js/spec" rev-parse HEAD:versions/0.9/tests)" = "$corpus_tree"
@@ -61,20 +58,17 @@ cp "$js/Cargo.lock" "$js_cargo_lock_prebuild"
 test -s "$js_cargo_lock_prebuild"
 
 # --- Parse the committed pre-build Cargo.lock (read-only, python -I): the
-# ktav package must be a git dependency on ktav-lang/rust whose source
-# resolves EXACTLY the pinned core commit. Fail closed on anything else
-# (registry source, different rev, or a missing ktav package entry). --------
+# Проверяем отдельно ревизию выпуска и пакет из реестра.
 python3 -I - "$js/Cargo.toml" "$js_cargo_lock_prebuild" "$core_full" <<'PYEOF'
 import sys, tomllib
 from pathlib import Path
 manifest, lock, rev = sys.argv[1:]
-repo = 'https://github.com/ktav-lang/rust'
 dep = tomllib.loads(Path(manifest).read_text())['workspace']['dependencies']['ktav']
-if (dep.get('git'), dep.get('rev')) != (repo, rev):
-    sys.exit('ktav dependency repository or revision differs')
-entries = [p.get('source') for p in tomllib.loads(Path(lock).read_text())['package'] if p['name'] == 'ktav']
-if entries != [f'git+{repo}?rev={rev}#{rev}']:
-    sys.exit('locked ktav source differs')
+if dep != {'version': '0.9.*'} or rev != '125daa50887cd38426ab504c6886588b5a9a1bc5':
+    sys.exit('ktav release or dependency differs')
+entries = [p for p in tomllib.loads(Path(lock).read_text())['package'] if p['name'] == 'ktav']
+if len(entries) != 1 or entries[0].get('version') != '0.9.0' or entries[0].get('source') != 'registry+https://github.com/rust-lang/crates.io-index' or entries[0].get('checksum') != '5ed1219a040fa93ca1071085fd6660c94912fa911de7125ae01e2a1ca8f51257':
+    sys.exit('locked ktav source or checksum differs')
 PYEOF
 
 # --- Build tools sanity (same pinned versions as the 0.8.1 pipeline). ------
@@ -85,10 +79,32 @@ PYEOF
 
 # --- Candidate licenses/dependency evidence from pinned sources. -----------
 (cd "$root" && node --test ci/check-js-tool-licenses.test.mjs)
-(cd "$js" && npm ci --ignore-scripts)
-# Offline mode: candidate platform packages may not be published yet, so
-# validate only local source metadata (no registry fetch).
 (cd "$root" && node ci/check-js-tool-licenses.mjs --offline "$js")
+# Нативные заглушки релиза не входят в инструменты сборки WASM.
+tools="$(mktemp -d "$RUNNER_TEMP/site-js-tools.XXXXXX")"
+python3 -I - "$js" "$tools" <<'PYTOOLS'
+import json, sys
+from pathlib import Path
+source, tools = map(Path, sys.argv[1:])
+package = json.loads((source / 'package.json').read_bytes())
+lock = json.loads((source / 'package-lock.json').read_bytes())
+platforms = {'@ktav-lang/js-' + rid: '0.9.0' for rid in (
+    'darwin-arm64', 'darwin-x64', 'linux-arm64-gnu', 'linux-x64-gnu',
+    'linux-arm64-musl', 'linux-x64-musl', 'win32-arm64-msvc', 'win32-x64-msvc',
+)}
+for root in (package, lock['packages']['']):
+    if root.pop('optionalDependencies') != platforms:
+        sys.exit('Unexpected optional dependencies in JS release')
+for name in platforms:
+    if lock['packages'].pop('node_modules/' + name) != {'optional': True}:
+        sys.exit('Expected only the reviewed platform placeholders')
+for name, data in [('package.json', package), ('package-lock.json', lock)]:
+    (tools / name).write_text(json.dumps(data), encoding='utf-8')
+PYTOOLS
+(cd "$tools" && npm ci --ignore-scripts)
+test ! -e "$js/node_modules"
+mv "$tools/node_modules" "$js/node_modules"
+cmp "$js/package-lock.json" "$js_package_lock"
 (cd "$js" && cargo fetch --locked)
 
 # --- Cargo lock enforcement (finding: a plain `npm run build:wasm` cannot
@@ -171,7 +187,7 @@ run_locked_build_wasm() {
 # --- Build the actual converter/WASM from the pinned candidate JS source
 # with the pinned toolchain; the downloaded artifact is NOT executed. -------
 # Reproduce the producer's notice overlay before either independent build.
-export KTAV_SOURCE_REF=da0026d87f883fe99216d7476ebdd182a8cfc548
+export KTAV_SOURCE_REF=5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860
 notice_dir="$RUNNER_TEMP/candidate-js-wasm-notices"
 (cd "$js" && python3 scripts/prepare_js_notices.py "$notice_dir")
 export KTAV_NATIVE_NOTICES="$notice_dir/NOTICE.json.gz"
@@ -183,10 +199,10 @@ root = Path(sys.argv[1])
 raw = (root / 'NOTICE.json').read_bytes()
 path = root / 'NOTICE.json.gz'
 encoded = path.read_bytes()
-if hashlib.sha256(raw).hexdigest() != 'b6b1d49b4af56ce141d7da8894ae8f0eb92dc52e48c4a75116c9b342100e5765' or gzip.decompress(encoded) != raw:
+if hashlib.sha256(raw).hexdigest() != 'aad1a71e84e6416362ff43a13bf4966b29a6afcfe5982c1946b49a1b2a230b02' or gzip.decompress(encoded) != raw:
     sys.exit('Generated notice content differs from the accepted producer notice')
 canonical = encoded[:9] + bytes([255]) + encoded[10:]
-if hashlib.sha256(canonical).hexdigest() != '18ec066bd011d7fb3df2b6c6bf0ef174a458c25b875105e0481cde4ce742d51e':
+if hashlib.sha256(canonical).hexdigest() != '198f9f728a302009e9058a7ae102e0dceac8999fed15b391e4dcf151c53febf8':
     sys.exit('Generated notice compression differs beyond the gzip OS byte')
 path.write_bytes(canonical)
 PYGZIP
@@ -551,7 +567,7 @@ env = {
         "wasi-sdk": "29.0 (sha256-pinned download in the workflow)",
     },
     "recipe": [
-        "npm ci --ignore-scripts (ktav-js checkout)",
+        "npm ci --ignore-scripts (isolated JS tooling; eight native placeholders excluded)",
         "npm run build:wasm (ktav-js checkout; each intercepted Cargo invocation resolved through a lock-enforcing wrapper with an explicit allowlist: cargo build ran with an inserted --locked, read-only probes (metadata/locate-project/--version/-V/-h/help/--list) passed through unchanged, all other subcommands rejected; each intercepted argv vector logged; wrapper evidence accounts only for the invocations it intercepted and cannot rule out an unwrapped bypass; wasm-pack build --release crates/wasm, web + bundler targets)",
         "npm run build:wasm (second time, determinism: web ktav_bg.wasm, bundler ktav_bg.wasm and ktav.inline.js each compared byte-for-byte; same Cargo lock wrapper)",
         "cargo about generate --locked --target wasm32-unknown-unknown (candidate about.toml override commit)",

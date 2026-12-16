@@ -533,12 +533,13 @@ try {
   assert.ok(provenance.includes('/commit/'));
   const commitHref = await page.locator('#candidate-provenance a[href*="/commit/"]').first().getAttribute('href');
   assert.match(commitHref, /\/commit\/[0-9a-f]{40}$/);
-  assert.ok(provenance.includes('actions/runs/47119177410'));
+  assert.ok(provenance.includes('actions/runs/49731997870'));
   assert.ok(provenance.includes('native-npm-release-packages'));
   const html = await readFile(resolve(root, 'index.html'), 'utf8');
   assert.ok(html.includes('releases/download/v0.8.1/ktav-0.8.1.vsix'));
-  for (const pattern of ['releases/download/v0.9.0', 'io.github.ktav-lang:ktav:0.9.0', 'ktav@0.9.0']) {
-    assert.ok(!html.includes(pattern), pattern);
+  assert.ok(!html.includes('releases/download/v0.9.0'));
+  for (const command of ['cargo add ktav@0.9.0', 'npm i @ktav-lang/ktav@0.9.0', 'pip install ktav==0.9.0', 'go get github.com/ktav-lang/golang@v0.9.0', 'composer require ktav-lang/ktav:0.9.0', 'io.github.ktav-lang:ktav:0.9.0', 'dotnet add package Ktav --version 0.9.0']) {
+    assert.equal(html.split(command).length, 3, command);
   }
   // Staged candidate must not claim the public root; spec links stay
   // stable-0.8-only.

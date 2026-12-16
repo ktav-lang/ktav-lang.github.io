@@ -127,12 +127,8 @@ def main(argv):
         "This is the staged 0.9.0 site candidate; the accepted producer CI "
         "run's artifact (0.9.0 npm package tarballs) is used strictly as "
         "comparison data, is not published or staged here, and is not a "
-        "reproduction source. No 0.9.0 package is published to any registry. "
-        "The install commands and editor plugin links on this page are "
-        "copied unchanged from the public 0.8.1 page. They are unchanged "
-        "public 0.8.1-page content; this page does not claim that every "
-        "command resolves or pins an exact published release version, and "
-        "none of them installs the staged candidate WASM/grammar. Paths "
+        "reproduction source. Installation commands refer to published 0.9.0 libraries; "
+        "the standalone language server is at 0.9.0, while IDE plugin downloads still point to 0.8.1. Paths "
         "below are relative to the candidate site root and cover only "
         "files actually staged.",
         "",

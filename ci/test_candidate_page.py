@@ -7,11 +7,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import candidate_page
 
 INPUTS = {
-    "js": {"repo": "ktav-lang/js", "short": "ae91b6a", "full": "a" * 40},
-    "spec": {"repo": "ktav-lang/spec", "short": "6390786", "full": "6390786b6de71823d8cae496e5e270bd10950238"},
-    "grammar": {"repo": "ktav-lang/tree-sitter-ktav", "short": "914b245", "full": "c" * 40},
-    "core": {"repo": "ktav-lang/rust", "short": "c1d569f", "full": "c1d569f60b7f64fe94b5f022082a52c0bcac194e"},
-    "run": {"repo": "ktav-lang/js", "id": "47119177410", "artifact": "native-npm-release-packages"},
+    "js": {"repo": "ktav-lang/js", "short": "5d88cf9", "full": "a" * 40},
+    "spec": {"repo": "ktav-lang/spec", "short": "e946fa0", "full": "e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76"},
+    "grammar": {"repo": "ktav-lang/tree-sitter-ktav", "short": "c312521", "full": "c" * 40},
+    "core": {"repo": "ktav-lang/rust", "short": "125daa5", "full": "125daa50887cd38426ab504c6886588b5a9a1bc5"},
+    "run": {"repo": "ktav-lang/js", "id": "49731997870", "artifact": "native-npm-release-packages"},
 }
 
 
@@ -37,6 +37,13 @@ SOURCE = """<!DOCTYPE html>
     <a href="https://github.com/ktav-lang/spec/blob/main/versions/0.8/spec.md" data-i18n-href="links.spec" data-i18n="hero.spec">Read the spec 0.8</a>
     <a href="https://github.com/ktav-lang/spec/blob/main/versions/0.8/spec.md" data-i18n-href="links.spec" data-i18n="footer.spec">Specification 0.8</a>
     <a class="btn btn-ghost" href="https://github.com/ktav-lang/editor/releases/download/v0.8.1/ktav-0.8.1.vsix">Editor plugin</a>
+    <code data-cmd="cargo add ktav">cargo add ktav</code>
+    <code data-cmd="npm i @ktav-lang/ktav">npm i @ktav-lang/ktav</code>
+    <code data-cmd="pip install ktav">pip install ktav</code>
+    <code data-cmd="go get github.com/ktav-lang/golang">go get github.com/ktav-lang/golang</code>
+    <code data-cmd="composer require ktav-lang/ktav">composer require ktav-lang/ktav</code>
+    <code data-cmd="io.github.ktav-lang:ktav:0.8.1">io.github.ktav-lang:ktav:0.8.1</code>
+    <code data-cmd="dotnet add package Ktav">dotnet add package Ktav</code>
     <div class="bg-mesh"></div>
     <div class="bg-grain"></div>
 </body>
@@ -56,19 +63,19 @@ class CandidatePageTest(unittest.TestCase):
         self.assertNotIn('"softwareVersion": "0.8.0"', self.page)
 
     def test_core_and_spec_identities_are_distinct_and_correctly_attributed(self):
-        # Finding: the core is a Cargo git dependency of ktav-js, NOT a
+        # Finding: the core is a crates.io dependency of ktav-js, NOT a
         # submodule; the two spec revisions share a test corpus. The
         # staged page must never call the spec link the core or claim the
         # core is a submodule.
         self.assertNotIn("core (submodule of ktav-js)", self.page)
-        self.assertIn("Cargo git dependency of ktav-js", self.page)
+        self.assertIn("crates.io dependency of ktav-js", self.page)
         self.assertIn("not a submodule", self.page)
         self.assertIn("the ktav-js submodule gitlink", self.page)
 
     def test_pins_provenance_commits_and_accepted_run(self):
         for ref in ("js", "spec", "grammar", "core"):
             self.assertIn(f"https://github.com/{INPUTS[ref]['repo']}/commit/{INPUTS[ref]['full']}", self.page)
-        self.assertIn("actions/runs/47119177410", self.page)
+        self.assertIn("actions/runs/49731997870", self.page)
         self.assertIn("native-npm-release-packages", self.page)
         # The producer artifact is labelled comparison-only and is never
         # offered as a reproduction path.
@@ -85,14 +92,23 @@ class CandidatePageTest(unittest.TestCase):
         self.assertIn(expected_href, self.page)
         self.assertEqual(self.page.count(expected_href), 1)
         # Guard against a short/partial SHA anchor that merely contains the
-        # short form (e.g. .../commit/c1d569f) instead of the full SHA.
+        # short form (e.g. .../commit/125daa5) instead of the full SHA.
         self.assertNotIn(f"/commit/{core['short']}\"", self.page)
 
     def test_no_live_090_release_or_package_claims(self):
         for pattern in candidate_page.FORBIDDEN:
             self.assertNotIn(pattern, self.page)
 
-    def test_preserves_stable_081_links(self):
+    def test_published_install_commands(self):
+        for command in candidate_page.INSTALL.values():
+            self.assertEqual(self.page.count(command), 2, command)
+        self.assertNotIn("No 0.9.0 packages", self.page)
+        with self.assertRaises(SystemExit):
+            candidate_page.apply(SOURCE.replace("pip install ktav", "", 1), INPUTS)
+
+    def test_standalone_lsp_and_ide_downloads_have_distinct_versions(self):
+        self.assertIn('href="https://crates.io/crates/ktav-lsp/0.9.0">ktav-lsp 0.9.0</a>', self.page)
+        self.assertIn('The IDE downloads remain at 0.8.1.', self.page)
         self.assertIn("releases/download/v0.8.1/ktav-0.8.1.vsix", self.page)
 
     def test_rejects_missing_anchor(self):
