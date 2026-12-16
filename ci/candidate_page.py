@@ -72,7 +72,7 @@ def provenance_section(inputs):
         "and the locked ktav 0.9.0 crate from crates.io, "
         "and run the exact CI build recipe recorded in the candidate "
         "provenance (<code>ci/build-site-0.9.0-candidate.sh</code> in the "
-        "site repository: npm ci --ignore-scripts, wasm-pack build of "
+        "site repository: npm ci --ignore-scripts for the isolated JS build tools, wasm-pack build of "
         "crates/wasm for the web and bundler targets with the pinned "
         "toolchain, cargo about generate --locked, tree-sitter build --wasm, "
         "and the esbuild bundle step). The run/artifact link above is "

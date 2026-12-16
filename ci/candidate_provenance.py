@@ -537,8 +537,8 @@ def main(argv):
             "source": f"ktav-lang/js@{inputs['js']['full']}:package-lock.json",
             "scope": (
                 "verbatim bytes of the committed package-lock.json captured from the pinned "
-                "candidate JS checkout before any npm operation; installed via npm ci "
-                "--ignore-scripts in the independent rebuild; the producer run's own lock "
+                "JS release checkout before npm. A separate copy without the eight verified native "
+                "placeholders was installed via npm ci --ignore-scripts; the producer run's own lock "
                 "usage was not observed and is not claimed"
             ),
             "identity": identity(js_lock_raw),

@@ -79,10 +79,32 @@ PYEOF
 
 # --- Candidate licenses/dependency evidence from pinned sources. -----------
 (cd "$root" && node --test ci/check-js-tool-licenses.test.mjs)
-(cd "$js" && npm ci --ignore-scripts)
-# Offline mode: candidate platform packages may not be published yet, so
-# validate only local source metadata (no registry fetch).
 (cd "$root" && node ci/check-js-tool-licenses.mjs --offline "$js")
+# Нативные заглушки релиза не входят в инструменты сборки WASM.
+tools="$(mktemp -d "$RUNNER_TEMP/site-js-tools.XXXXXX")"
+python3 -I - "$js" "$tools" <<'PYTOOLS'
+import json, sys
+from pathlib import Path
+source, tools = map(Path, sys.argv[1:])
+package = json.loads((source / 'package.json').read_bytes())
+lock = json.loads((source / 'package-lock.json').read_bytes())
+platforms = {'@ktav-lang/js-' + rid: '0.9.0' for rid in (
+    'darwin-arm64', 'darwin-x64', 'linux-arm64-gnu', 'linux-x64-gnu',
+    'linux-arm64-musl', 'linux-x64-musl', 'win32-arm64-msvc', 'win32-x64-msvc',
+)}
+for root in (package, lock['packages']['']):
+    if root.pop('optionalDependencies') != platforms:
+        sys.exit('Unexpected optional dependencies in JS release')
+for name in platforms:
+    if lock['packages'].pop('node_modules/' + name) != {'optional': True}:
+        sys.exit('Expected only the reviewed platform placeholders')
+for name, data in [('package.json', package), ('package-lock.json', lock)]:
+    (tools / name).write_text(json.dumps(data), encoding='utf-8')
+PYTOOLS
+(cd "$tools" && npm ci --ignore-scripts)
+test ! -e "$js/node_modules"
+mv "$tools/node_modules" "$js/node_modules"
+cmp "$js/package-lock.json" "$js_package_lock"
 (cd "$js" && cargo fetch --locked)
 
 # --- Cargo lock enforcement (finding: a plain `npm run build:wasm` cannot
@@ -545,7 +567,7 @@ env = {
         "wasi-sdk": "29.0 (sha256-pinned download in the workflow)",
     },
     "recipe": [
-        "npm ci --ignore-scripts (ktav-js checkout)",
+        "npm ci --ignore-scripts (isolated JS tooling; eight native placeholders excluded)",
         "npm run build:wasm (ktav-js checkout; each intercepted Cargo invocation resolved through a lock-enforcing wrapper with an explicit allowlist: cargo build ran with an inserted --locked, read-only probes (metadata/locate-project/--version/-V/-h/help/--list) passed through unchanged, all other subcommands rejected; each intercepted argv vector logged; wrapper evidence accounts only for the invocations it intercepted and cannot rule out an unwrapped bypass; wasm-pack build --release crates/wasm, web + bundler targets)",
         "npm run build:wasm (second time, determinism: web ktav_bg.wasm, bundler ktav_bg.wasm and ktav.inline.js each compared byte-for-byte; same Cargo lock wrapper)",
         "cargo about generate --locked --target wasm32-unknown-unknown (candidate about.toml override commit)",
