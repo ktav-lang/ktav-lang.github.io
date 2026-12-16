@@ -43,7 +43,9 @@ BANNER = (
     '<section id="candidate-banner" class="glass rounded-3xl px-5 py-4 max-w-6xl mx-auto mt-4">'
     '<strong>Site 0.9.0 candidate — not released.</strong> '
     'This staged page runs the ktav 0.9.0 WASM converter. The Rust, Go, Java, PHP, C#, '
-    'JavaScript/TypeScript and Python libraries are published. The IDE downloads remain at '
+    'JavaScript/TypeScript and Python libraries are published. The standalone language server '
+    '<a href="https://crates.io/crates/ktav-lsp/0.9.0">ktav-lsp 0.9.0</a> is available on crates.io. '
+    'The IDE downloads remain at '
     '0.8.1. The 0.9 diagnostic specification is still a draft.</section>'
 )
 

@@ -128,7 +128,7 @@ def main(argv):
         "run's artifact (0.9.0 npm package tarballs) is used strictly as "
         "comparison data, is not published or staged here, and is not a "
         "reproduction source. Installation commands refer to published 0.9.0 libraries; "
-        "editor links still point to 0.8.1. Paths "
+        "the standalone language server is at 0.9.0, while IDE plugin downloads still point to 0.8.1. Paths "
         "below are relative to the candidate site root and cover only "
         "files actually staged.",
         "",

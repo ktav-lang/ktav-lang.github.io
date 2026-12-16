@@ -106,7 +106,9 @@ class CandidatePageTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             candidate_page.apply(SOURCE.replace("pip install ktav", "", 1), INPUTS)
 
-    def test_preserves_stable_081_links(self):
+    def test_standalone_lsp_and_ide_downloads_have_distinct_versions(self):
+        self.assertIn('href="https://crates.io/crates/ktav-lsp/0.9.0">ktav-lsp 0.9.0</a>', self.page)
+        self.assertIn('The IDE downloads remain at 0.8.1.', self.page)
         self.assertIn("releases/download/v0.8.1/ktav-0.8.1.vsix", self.page)
 
     def test_rejects_missing_anchor(self):
