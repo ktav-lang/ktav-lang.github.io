@@ -83,37 +83,31 @@ jobs:
           tree_of() {
             gh api "repos/$1/commits/$2" --jq '.commit.tree.sha'
           }
-          js_full="$(resolve ktav-lang/js ae91b6a)"
-          # Accepted specification commit, distinct from the JS spec gitlink.
-          spec_pin=6390786b6de71823d8cae496e5e270bd10950238
+          js_full="$(resolve ktav-lang/js 5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860)"
+          # Accepted specification commit, matching the JS spec gitlink.
+          spec_pin=e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
           spec_full="$(resolve ktav-lang/spec "$spec_pin")"
-          grammar_full="$(resolve ktav-lang/tree-sitter-ktav 914b245)"
-          core_pin=c1d569f60b7f64fe94b5f022082a52c0bcac194e
+          grammar_full="$(resolve ktav-lang/tree-sitter-ktav 753113328b287e2293bb773ea947e71863329865)"
+          core_pin=125daa50887cd38426ab504c6886588b5a9a1bc5
           core_full="$(resolve ktav-lang/rust "$core_pin")"
           test "$core_full" = "$core_pin"
-          # Operator-supplied fact: the accepted PR run's head is a distinct
-          # commit (da0026d...), NOT the JS main SHA; it shares the JS main
-          # source tree. Require both facts explicitly.
-          run_head_full="$(resolve ktav-lang/js da0026d)"
-          # Operator-supplied fact (resolved, then prefix-checked): the
-          # producer tooling ref of the accepted run. Recorded as identity
-          # only; never used to infer the run head or dependency locks.
-          tooling_ref_full="$(resolve ktav-lang/js 9c7adad)"
-          expected_tree=4ec15235601ca1d642952ae7ea537f29054a8683
+          run_head_full="$js_full"
+          tooling_ref_full="$js_full"
+          expected_tree=fd6008d85761d50a60559c89a1140da792612826
           check() {
             case "$1" in "$2"*) ;; *) printf 'Resolved SHA does not match pinned prefix: %s %s\n' "$2" "$1" >&2; exit 1;; esac
           }
-          check "$js_full" ae91b6a
+          test "$js_full" = 5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860
           # Exact full-SHA equality for the spec (not a prefix check):
           test "$spec_full" = "$spec_pin" || { printf 'Spec commit %s does not equal the pinned full spec commit %s\n' "$spec_full" "$spec_pin" >&2; exit 1; }
-          check "$grammar_full" 914b245
-          check "$core_full" c1d569f
-          check "$run_head_full" da0026d
-          check "$tooling_ref_full" 9c7adad
+          test "$grammar_full" = 753113328b287e2293bb773ea947e71863329865
+          check "$core_full" 125daa5
+          check "$run_head_full" 5d88cf9
+          check "$tooling_ref_full" 5d88cf9
           js_tree="$(tree_of ktav-lang/js "$js_full")"
           spec_tree="$(tree_of ktav-lang/spec "$spec_full")"
           corpus_tree="$(gh api "repos/ktav-lang/spec/git/trees/$spec_tree?recursive=1" --jq 'select(.truncated == false) | .tree[] | select(.type == "tree" and .path == "versions/0.9/tests") | .sha')"
-          test "$corpus_tree" = 3946b170dede020b7229b92f1b21165f820015a8
+          test "$corpus_tree" = a6dd5b4cb5cfcebcd117499f4f628e987ee9b77e
           run_tree="$(tree_of ktav-lang/js "$run_head_full")"
           # The spec identity is resolved, recorded and compared as its own
           # tree exactly as supplied; it is never treated as the core link.
@@ -122,23 +116,17 @@ jobs:
             printf 'Source tree mismatch: js main tree %s, run head tree %s, expected %s\n' "$js_tree" "$run_tree" "$expected_tree" >&2
             exit 1
           fi
-          if test "$run_head_full" = "$js_full"; then
-            printf 'Producer run head equals the JS main SHA; expected distinct commits sharing the tree\n' >&2
-            exit 1
-          fi
-          # Fail closed unless run 47119177410 metadata independently reports
-          # the resolved producer-run head SHA and a successful completion.
-          run_meta="$(gh api "repos/ktav-lang/js/actions/runs/47119177410" \
+          run_meta="$(gh api "repos/ktav-lang/js/actions/runs/49731997870" \
             --jq '{head_sha: .head_sha, status: .status, conclusion: .conclusion}')"
           run_head="$(printf '%s' "$run_meta" | jq -r '.head_sha')"
           run_status="$(printf '%s' "$run_meta" | jq -r '.status')"
           run_conclusion="$(printf '%s' "$run_meta" | jq -r '.conclusion')"
           if test "$run_head" != "$run_head_full"; then
-            printf 'Run 47119177410 head_sha %s does not match resolved producer-run head %s\n' "$run_head" "$run_head_full" >&2
+            printf 'Run 49731997870 head_sha %s does not match resolved producer-run head %s\n' "$run_head" "$run_head_full" >&2
             exit 1
           fi
           if test "$run_status" != completed || test "$run_conclusion" != success; then
-            printf 'Run 47119177410 is not a successful completed run (status=%s conclusion=%s)\n' "$run_status" "$run_conclusion" >&2
+            printf 'Run 49731997870 is not a successful completed run (status=%s conclusion=%s)\n' "$run_status" "$run_conclusion" >&2
             exit 1
           fi
           jq -n \
@@ -147,17 +135,17 @@ jobs:
             --arg tooling_ref "$tooling_ref_full" \
             --arg run_head "$run_head_full" --arg run_status "$run_status" --arg run_conclusion "$run_conclusion" \
             --arg js_tree "$js_tree" --arg run_tree "$run_tree" --arg expected_tree "$expected_tree" \
-            '{js: {repo: "ktav-lang/js", short: "ae91b6a", full: $js, tree_sha: $js_tree},
-              spec: {repo: "ktav-lang/spec", short: "6390786", full: $spec, tree_sha: $spec_tree,
-                     js_gitlink: "a45275688557dc9ecc24a82afb491dd46e615d4d", corpus_tree: "3946b170dede020b7229b92f1b21165f820015a8"},
-              grammar: {repo: "ktav-lang/tree-sitter-ktav", short: "914b245", full: $grammar},
-              core: {repo: "ktav-lang/rust", short: "c1d569f", full: $core,
-                     scope: "Cargo git dependency of ktav-js, pinned by Cargo.toml and the pre-build Cargo.lock (NOT a submodule)"},
-              tooling_ref: {repo: "ktav-lang/js", short: "9c7adad", full: $tooling_ref,
+            '{js: {repo: "ktav-lang/js", short: "5d88cf9", full: $js, tree_sha: $js_tree},
+              spec: {repo: "ktav-lang/spec", short: "e946fa0", full: $spec, tree_sha: $spec_tree,
+                     js_gitlink: "e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76", corpus_tree: "a6dd5b4cb5cfcebcd117499f4f628e987ee9b77e"},
+              grammar: {repo: "ktav-lang/tree-sitter-ktav", short: "7531133", full: $grammar},
+              core: {repo: "ktav-lang/rust", short: "125daa5", full: $core,
+                     scope: "crates.io dependency of ktav-js, pinned by Cargo.toml and the pre-build Cargo.lock (NOT a submodule)"},
+              tooling_ref: {repo: "ktav-lang/js", short: "5d88cf9", full: $tooling_ref,
                             scope: "producer tooling ref (operator-supplied fact)"},
               source_tree: {expected: $expected_tree, js: $js_tree, run: $run_tree, equal: true},
-              run: {repo: "ktav-lang/js", id: "47119177410", artifact: "native-npm-release-packages",
-                    head_short: "da0026d", head_sha: $run_head, tree_sha: $run_tree,
+              run: {repo: "ktav-lang/js", id: "49731997870", artifact: "native-npm-release-packages",
+                    head_short: "5d88cf9", head_sha: $run_head, tree_sha: $run_tree,
                     status: $run_status, conclusion: $run_conclusion}}' \
             > "$RUNNER_TEMP/candidate-inputs.json"
           {

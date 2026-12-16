@@ -74,9 +74,9 @@ def build_artifact(tmp, version="0.9.0", name="@ktav-lang/ktav", tarball_count=9
 
 
 INPUTS = {
-    "js": {"repo": "ktav-lang/js", "short": "ae91b6a", "full": "a" * 40, "tree_sha": "t" * 40},
+    "js": {"repo": "ktav-lang/js", "short": "5d88cf9", "full": "a" * 40, "tree_sha": "t" * 40},
     "source_tree": {"expected": "t" * 40, "js": "t" * 40, "run": "t" * 40, "equal": True},
-    "run": {"repo": "ktav-lang/js", "id": "47119177410", "artifact": "native-npm-release-packages",
+    "run": {"repo": "ktav-lang/js", "id": "49731997870", "artifact": "native-npm-release-packages",
             "head_sha": "b" * 40, "status": "completed", "conclusion": "success"},
 }
 

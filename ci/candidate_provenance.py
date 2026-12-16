@@ -11,7 +11,7 @@ staged file, and verbatim copies of the accepted tarball's legal
 originals and package.json.
 
 The report explicitly distinguishes two things:
-  * producer-run provenance: metadata of accepted run 47119177410 and the
+  * producer-run provenance: metadata of accepted run 49731997870 and the
     downloaded artifact, used as comparison data only; and
   * the independent rebuild: this CI run built the converter/WASM from the
     pinned checked-out candidate source and compared the resulting bytes
@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 # Operator-supplied fact (do not fetch): the producer tooling ref of the
 # accepted run, as a full SHA. Used only as recorded identity; never used to
 # infer the run head, source tree or dependency locks.
-EXPECTED_TOOLING_REF = "9c7adad5a69ca8a1ea9a30736c5c603c4a6ed0d7"
+EXPECTED_TOOLING_REF = "5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860"
 
 HASHED_PRODUCTS = [
     "vendor/ktav/ktav.inline.js",
@@ -122,9 +122,6 @@ def verify_tooling_ref(inputs):
 
 
 def verify_pinned_source_facts(inputs):
-    """Fail closed unless the operator-supplied producer facts hold: the
-    producer run head and the accepted JS main commit must be distinct
-    commits sharing exactly the pinned source tree identity."""
     run = inputs["run"]
     tree = inputs.get("source_tree") or {}
     js = inputs["js"]
@@ -143,11 +140,8 @@ def verify_pinned_source_facts(inputs):
         )
     if tree.get("equal") is not True:
         raise SystemExit("Pinned inputs do not record the source tree equality as verified")
-    if run_head == js["full"]:
-        raise SystemExit(
-            "Producer run head_sha equals the JS main SHA; the operator-supplied facts "
-            "require distinct commits sharing a tree"
-        )
+    if run_head != js["full"] or run_head != EXPECTED_TOOLING_REF:
+        raise SystemExit("Release, tooling and JS source commits must match")
 
 
 def carry_source_manifest(artifact):
@@ -462,7 +456,7 @@ def main(argv):
         "pinned_inputs": inputs,
         "producer_run": {
             "scope": (
-                "metadata and artifact of accepted run 47119177410, downloaded and used as "
+                "metadata and artifact of accepted run 49731997870, downloaded and used as "
                 "comparison data only; this run's identity is recorded, not reproduced"
             ),
             "run_id": run["id"],
@@ -484,8 +478,8 @@ def main(argv):
                 "full": inputs["js"]["full"],
                 "tree_sha": inputs["js"]["tree_sha"],
                 "source_tree_note": (
-                    "the producer run head and the accepted JS main are distinct commits "
-                    "sharing exactly this source tree; equality of SHAs was NOT required"
+                    "the producer run head and the accepted JS source have "
+                    "the same commit and source tree"
                 ),
             },
             "name": run["artifact"],

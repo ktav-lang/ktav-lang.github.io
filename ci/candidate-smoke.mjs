@@ -30,10 +30,11 @@ parser.delete();
 const html = await readFile(resolve(stage, 'index.html'), 'utf8');
 assert.ok(html.includes('0.9.0 candidate'));
 assert.ok(html.includes('not released'));
-assert.ok(html.includes('actions/runs/47119177410'));
+assert.ok(html.includes('actions/runs/49731997870'));
 assert.ok(html.includes('releases/download/v0.8.1/ktav-0.8.1.vsix'));
-for (const pattern of ['releases/download/v0.9.0', 'io.github.ktav-lang:ktav:0.9.0', 'ktav@0.9.0']) {
-  assert.ok(!html.includes(pattern), pattern);
+assert.ok(!html.includes('releases/download/v0.9.0'));
+for (const command of ['cargo add ktav@0.9.0', 'npm i @ktav-lang/ktav@0.9.0', 'pip install ktav==0.9.0', 'go get github.com/ktav-lang/golang@v0.9.0', 'composer require ktav-lang/ktav:0.9.0', 'io.github.ktav-lang:ktav:0.9.0', 'dotnet add package Ktav --version 0.9.0']) {
+  assert.equal(html.split(command).length, 3, command);
 }
 // The staged candidate must not claim the public root and must mark the
 // spec links as stable-0.8-only.
