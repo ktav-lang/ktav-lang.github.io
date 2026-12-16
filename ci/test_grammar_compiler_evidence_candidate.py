@@ -13,12 +13,12 @@ STABLE = MODULE.STABLE_MODULE
 
 
 def inputs(full, repo='ktav-lang/tree-sitter-ktav'):
-    return {'grammar': {'repo': repo, 'short': '7531133', 'full': full}}
+    return {'grammar': {'repo': repo, 'short': 'c312521', 'full': full}}
 
 
 class CandidateEvidenceBindingTests(unittest.TestCase):
     def test_resolved_candidate_source_is_accepted(self):
-        full = '753113328b287e2293bb773ea947e71863329865'
+        full = 'c312521b30c4c6b8d932421f0b381127f23e0986'
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / 'inputs.json'
             path.write_text(__import__('json').dumps(inputs(full)), encoding='utf-8')
@@ -28,7 +28,7 @@ class CandidateEvidenceBindingTests(unittest.TestCase):
         full = STABLE.SOURCE
         cases = [
             inputs(full),
-            inputs('753113328b287e2293bb773ea947e71863329865', repo='ktav-lang/js'),
+            inputs('c312521b30c4c6b8d932421f0b381127f23e0986', repo='ktav-lang/js'),
             {'js': {'repo': 'ktav-lang/js'}},
             {},
         ]
@@ -40,7 +40,7 @@ class CandidateEvidenceBindingTests(unittest.TestCase):
                     MODULE.load_inputs(path)
 
     def test_short_or_nonhex_sha_fails_closed(self):
-        for full in ['7531133', 'z' * 40, '9' * 41]:
+        for full in ['c312521', 'z' * 40, '9' * 41]:
             with tempfile.TemporaryDirectory() as temporary, self.subTest(full=full):
                 path = Path(temporary) / 'inputs.json'
                 path.write_text(__import__('json').dumps(inputs(full)), encoding='utf-8')
@@ -77,13 +77,13 @@ class CandidateEvidenceBindingTests(unittest.TestCase):
 
         def fake_load_inputs(path):
             recorded['inputs'] = path
-            return '753113328b287e2293bb773ea947e71863329865'
+            return 'c312521b30c4c6b8d932421f0b381127f23e0986'
 
         def fake_check_output(argv, cwd, text):
             recorded['git_argv'] = list(argv)
             recorded['git_cwd'] = cwd
             recorded['git_text_kwarg'] = text
-            return '753113328b287e2293bb773ea947e71863329865' + '\n'
+            return 'c312521b30c4c6b8d932421f0b381127f23e0986' + '\n'
 
         def fake_read(path, limit):
             recorded['read'] = (path, limit)
@@ -145,7 +145,7 @@ class CandidateEvidenceBindingTests(unittest.TestCase):
             self.assertIsInstance(arg, pathlib.Path)
         self.assertEqual(
             recorded['delegated_kwargs'],
-            {'source': '753113328b287e2293bb773ea947e71863329865', 'binary': __import__('hashlib').sha256(b'nominal-wasm-bytes').hexdigest()},
+            {'source': 'c312521b30c4c6b8d932421f0b381127f23e0986', 'binary': __import__('hashlib').sha256(b'nominal-wasm-bytes').hexdigest()},
         )
 
     def test_non_string_non_path_argument_fails_closed(self):

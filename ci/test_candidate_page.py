@@ -9,7 +9,7 @@ import candidate_page
 INPUTS = {
     "js": {"repo": "ktav-lang/js", "short": "5d88cf9", "full": "a" * 40},
     "spec": {"repo": "ktav-lang/spec", "short": "e946fa0", "full": "e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76"},
-    "grammar": {"repo": "ktav-lang/tree-sitter-ktav", "short": "7531133", "full": "c" * 40},
+    "grammar": {"repo": "ktav-lang/tree-sitter-ktav", "short": "c312521", "full": "c" * 40},
     "core": {"repo": "ktav-lang/rust", "short": "125daa5", "full": "125daa50887cd38426ab504c6886588b5a9a1bc5"},
     "run": {"repo": "ktav-lang/js", "id": "49731997870", "artifact": "native-npm-release-packages"},
 }

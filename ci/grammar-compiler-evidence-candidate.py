@@ -33,7 +33,7 @@ def load_inputs(path):
     if not isinstance(source, str) or len(source) != 40 or any(c not in '0123456789abcdef' for c in source):
         raise SystemExit('resolved candidate grammar SHA requires review')
     short = grammar.get('short')
-    if short != '7531133' or source != '753113328b287e2293bb773ea947e71863329865':
+    if short != 'c312521' or source != 'c312521b30c4c6b8d932421f0b381127f23e0986':
         raise SystemExit('candidate grammar short SHA requires review')
     if source == STABLE_MODULE.SOURCE:
         raise SystemExit('candidate grammar resolved to the stable 0.8.1 revision')

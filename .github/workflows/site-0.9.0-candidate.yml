@@ -87,7 +87,7 @@ jobs:
           # Accepted specification commit, matching the JS spec gitlink.
           spec_pin=e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
           spec_full="$(resolve ktav-lang/spec "$spec_pin")"
-          grammar_full="$(resolve ktav-lang/tree-sitter-ktav 753113328b287e2293bb773ea947e71863329865)"
+          grammar_full="$(resolve ktav-lang/tree-sitter-ktav c312521b30c4c6b8d932421f0b381127f23e0986)"
           core_pin=125daa50887cd38426ab504c6886588b5a9a1bc5
           core_full="$(resolve ktav-lang/rust "$core_pin")"
           test "$core_full" = "$core_pin"
@@ -100,7 +100,7 @@ jobs:
           test "$js_full" = 5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860
           # Exact full-SHA equality for the spec (not a prefix check):
           test "$spec_full" = "$spec_pin" || { printf 'Spec commit %s does not equal the pinned full spec commit %s\n' "$spec_full" "$spec_pin" >&2; exit 1; }
-          test "$grammar_full" = 753113328b287e2293bb773ea947e71863329865
+          test "$grammar_full" = c312521b30c4c6b8d932421f0b381127f23e0986
           check "$core_full" 125daa5
           check "$run_head_full" 5d88cf9
           check "$tooling_ref_full" 5d88cf9
@@ -138,7 +138,7 @@ jobs:
             '{js: {repo: "ktav-lang/js", short: "5d88cf9", full: $js, tree_sha: $js_tree},
               spec: {repo: "ktav-lang/spec", short: "e946fa0", full: $spec, tree_sha: $spec_tree,
                      js_gitlink: "e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76", corpus_tree: "a6dd5b4cb5cfcebcd117499f4f628e987ee9b77e"},
-              grammar: {repo: "ktav-lang/tree-sitter-ktav", short: "7531133", full: $grammar},
+              grammar: {repo: "ktav-lang/tree-sitter-ktav", short: "c312521", full: $grammar},
               core: {repo: "ktav-lang/rust", short: "125daa5", full: $core,
                      scope: "crates.io dependency of ktav-js, pinned by Cargo.toml and the pre-build Cargo.lock (NOT a submodule)"},
               tooling_ref: {repo: "ktav-lang/js", short: "5d88cf9", full: $tooling_ref,
