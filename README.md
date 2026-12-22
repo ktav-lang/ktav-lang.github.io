@@ -73,13 +73,13 @@ build/data/icons.php   shared brand logos (icon() helper)
 
 - **Ktav** parse/serialize runs on the **official WASM bindings**, vendored
   self-contained at `vendor/ktav/ktav.inline.js` (wasm base64-embedded, one
-  file), built from `ktav-lang/js` at ktav **0.8.1** (`npm run build:wasm`,
-  then copy `dist/wasm/web/ktav.inline.js`). Spec **0.8.0**: `##` comments,
+  file), built from `ktav-lang/js` at ktav **0.9.0** by
+  `ci/build-site-0.9.0.sh`. Spec **0.9.0**: `##` comments,
   numbers/bools inferred from `:` (a leading-zero number such as `00544` stays
   a string), `::` forces a literal string, quoted keys (`"log.file": …`) keep
   dots and spaces, `\uXXXX` escapes. Errors arrive as a JSON envelope; the
-  converter shows its `message`. The build pins its Cargo graph in
-  `provenance/ktav-js-0.8.1-Cargo.lock`; dependency license texts are in
+  converter shows its `message`. The build uses the Cargo.lock
+  committed in `ktav-lang/js`; dependency license texts are in
   `vendor/ktav/THIRD_PARTY_NOTICES.txt`.
 - **JSON** native · **YAML** `js-yaml` · **TOML** `smol-toml` · **INI** a small
   hand-rolled parser/serializer in `converter.js`.
@@ -95,9 +95,15 @@ build/data/icons.php   shared brand logos (icon() helper)
 All five formats are edited in CodeMirror 6 (`assets/cm-editor.js`). Ktav is
 coloured by the canonical tree-sitter grammar (`assets/cm-ktav.js`): the
 vendored `vendor/tree-sitter/tree-sitter-ktav.wasm` and `highlights.scm` come
-from `ktav-lang/tree-sitter-ktav` **0.8.1** for spec 0.8 (`node playground/build.mjs`
-writes the wasm to `playground/out/`; copy it together with
-`queries/highlights.scm`).
+from `ktav-lang/tree-sitter-ktav` **0.9.0**, built by the same script.
+
+## Verification
+
+`.github/workflows/site-0.9.0.yml` rebuilds the converter and the grammar from
+the 0.9.0 release commits, compares the WASM with the published npm build, runs
+the Node and browser checks, and requires the committed files to match the
+result byte for byte. After changing the page or `assets/*.js`, take the
+rebuilt files from its `site-0.9.0` artifact.
 
 ## Theme & language
 

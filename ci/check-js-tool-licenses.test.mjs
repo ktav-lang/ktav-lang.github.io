@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { checkLock, checkPlatform } from './check-js-tool-licenses.mjs';
+import { checkLock, checkPlatform, checkPlatformOffline, parseArgs } from './check-js-tool-licenses.mjs';
 
 const name = '@ktav-lang/js-linux-x64-gnu';
 const root = { optionalDependencies: { [name]: '0.8.1' } };
@@ -58,4 +58,29 @@ test('checks an independent npm project from a specified directory', () => {
 test('rejects malformed lockfiles', () => {
   assert.throws(() => checkLock({ lockfileVersion: 2, packages: {} }, {}));
   assert.throws(() => checkLock({ lockfileVersion: 3 }, {}));
+});
+
+test('offline mode accepts a valid local candidate platform package without registry data', () => {
+  const expected = { name, version: '0.9.0', suffix: 'linux-x64-gnu' };
+  const pkg = { name, version: '0.9.0', license: 'MIT OR Apache-2.0' };
+  assert.deepEqual(checkPlatformOffline(expected, pkg), []);
+  assert.notEqual(checkPlatformOffline(expected, { ...pkg, version: '0.9.1' }).length, 0);
+  assert.notEqual(checkPlatformOffline(expected, { ...pkg, license: 'UNKNOWN' }).length, 0);
+  assert.notEqual(checkPlatformOffline(expected, { ...pkg, dependencies: { unreviewed: '1' } }).length, 0);
+  assert.notEqual(checkPlatformOffline(expected, null).length, 0);
+  // Offline mode validates only the local copy: no registry entry is required
+  // or consulted, and failures are attributed to the 'local' label.
+  assert.match(checkPlatformOffline(expected, null)[0], /invalid local identity or license/);
+  assert.match(checkPlatformOffline(expected, { ...pkg, version: '0.9.1' })[0], /local/);
+  // Published mode still rejects when registry data is absent.
+  assert.notEqual(checkPlatform(expected, pkg, null).length, 0);
+});
+
+test('CLI argument parsing keeps the default stable invocation and supports offline mode', () => {
+  assert.deepEqual(parseArgs([]), { offline: false, base: '.' });
+  assert.deepEqual(parseArgs(['staged']), { offline: false, base: 'staged' });
+  assert.deepEqual(parseArgs(['--offline']), { offline: true, base: '.' });
+  assert.deepEqual(parseArgs(['--offline', 'staged']), { offline: true, base: 'staged' });
+  assert.deepEqual(parseArgs(['staged', '--offline']), { offline: true, base: 'staged' });
+  assert.throws(() => parseArgs(['--offline', 'a', 'b']), /BASE_DIR/);
 });

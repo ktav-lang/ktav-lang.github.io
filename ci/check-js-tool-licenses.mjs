@@ -34,30 +34,60 @@ export function checkLock(lock, root) {
   return { failures, platforms };
 }
 
+// Shared identity/license/dependency-field validation for one platform
+// package copy. `label` is only used in failure messages ('local' or
+// 'registry'). A missing `pkg` (null/undefined) is reported as a failure.
+function checkPlatformFields(expected, label, pkg, failures) {
+  if (pkg?.name !== expected.name || pkg?.version !== expected.version || !allowed.has(pkg?.license)) {
+    failures.push(`${expected.name}@${expected.version}: invalid ${label} identity or license`);
+  }
+  for (const field of dependencyFields) {
+    if (pkg?.[field] != null && (typeof pkg[field] !== 'object' || Object.keys(pkg[field]).length > 0)) {
+      failures.push(`${expected.name}@${expected.version}: unreviewed ${label} ${field}`);
+    }
+  }
+}
+
 export function checkPlatform(expected, local, published) {
   const failures = [];
   for (const [label, pkg] of [['local', local], ['registry', published]]) {
-    if (pkg?.name !== expected.name || pkg?.version !== expected.version || !allowed.has(pkg?.license)) {
-      failures.push(`${expected.name}@${expected.version}: invalid ${label} identity or license`);
-    }
-    for (const field of dependencyFields) {
-      if (pkg?.[field] != null && (typeof pkg[field] !== 'object' || Object.keys(pkg[field]).length > 0)) {
-        failures.push(`${expected.name}@${expected.version}: unreviewed ${label} ${field}`);
-      }
-    }
+    checkPlatformFields(expected, label, pkg, failures);
   }
-  if (local?.license !== published?.license) failures.push(`${expected.name}@${expected.version}: license metadata differs`);
+  if (published && local?.license !== published?.license) failures.push(`${expected.name}@${expected.version}: license metadata differs`);
   return failures;
 }
 
+// Offline/source-only mode for candidate tarballs whose optional platform
+// packages may not exist in the registry yet: validates only the local
+// package identity, version, license, and empty dependency fields, with no
+// registry fetch. Not a claim of publication or registry existence.
+export function checkPlatformOffline(expected, local) {
+  const failures = [];
+  checkPlatformFields(expected, 'local', local, failures);
+  return failures;
+}
+
+// Pure CLI argument parsing: strips the `--offline` flag from the
+// argument list and requires at most one remaining base path. Returns
+// { offline, base } with base defaulting to '.' for stable invocations.
+export function parseArgs(argv) {
+  const rest = argv.filter((arg) => arg !== '--offline');
+  if (rest.length > 1) throw new Error('usage: check-js-tool-licenses.mjs [--offline] [BASE_DIR]');
+  return { offline: rest.length !== argv.length, base: rest[0] || '.' };
+}
+
 async function main() {
-  const base = process.argv[2] || '.';
+  const { offline, base } = parseArgs(process.argv.slice(2));
   const lock = JSON.parse(await readFile(join(base, 'package-lock.json'), 'utf8'));
   const root = JSON.parse(await readFile(join(base, 'package.json'), 'utf8'));
   const { failures, platforms } = checkLock(lock, root);
   for (const expected of platforms) {
     try {
       const local = JSON.parse(await readFile(join(base, 'npm', expected.suffix, 'package.json'), 'utf8'));
+      if (offline) {
+        failures.push(...checkPlatformOffline(expected, local));
+        continue;
+      }
       const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(expected.name)}/${encodeURIComponent(expected.version)}`);
       if (!response.ok) throw new Error(`registry HTTP ${response.status}`);
       failures.push(...checkPlatform(expected, local, await response.json()));

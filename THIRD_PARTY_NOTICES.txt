@@ -1,61 +1,111 @@
 Third-party licenses and notices
 
-The site bundles or serves the following components. Paths are relative to the
-site root. The listed notices do not by themselves establish complete legal
-compliance; toolchain runtime and generated-code obligations require review.
+The site bundles or serves the following components. Paths are relative to the site root. The listed notices do not by themselves establish complete legal compliance; toolchain runtime and generated-code obligations require review.
 
-Ktav 0.8.1 WASM and its Cargo dependencies:
+Source commits: ktav-js 5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860 (ktav-lang/js), grammar c312521b30c4c6b8d932421f0b381127f23e0986 (ktav-lang/tree-sitter-ktav), core 125daa50887cd38426ab504c6886588b5a9a1bc5, spec e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76.
+
+Ktav 0.9.0 WASM and its Cargo dependencies:
   vendor/ktav/LICENSE-MIT
   vendor/ktav/LICENSE-APACHE
   vendor/ktav/THIRD_PARTY_NOTICES.txt
 
-Rust standard library 1.88.0 (toolchain notices):
-  vendor/rust-std/COPYRIGHT
-  vendor/rust-std/LICENSE-MIT
-  vendor/rust-std/LICENSE-APACHE
-  vendor/rust-std/COPYRIGHT-library.html (official Rust 1.88.0 report)
-
-Ktav tree-sitter grammar 0.8.1:
+Ktav tree-sitter grammar 0.9.0 WASM:
   vendor/tree-sitter/ktav-LICENSE-MIT
   vendor/tree-sitter/ktav-LICENSE-APACHE
 
-web-tree-sitter 0.26.8:
+web-tree-sitter 0.26.8 runtime, its Unicode ICU headers and its Emscripten 4.0.15 SDK inputs (musl, dlmalloc, compiler-rt):
   vendor/tree-sitter/web-tree-sitter.LICENSE
-
-Unicode ICU header subset used by web-tree-sitter 0.26.8:
-  vendor/tree-sitter/icu/LICENSE (complete original upstream notice)
+  vendor/tree-sitter/icu/LICENSE
   vendor/tree-sitter/icu/utf8.h
   vendor/tree-sitter/icu/utf16.h
   vendor/tree-sitter/icu/umachine.h
-  provenance/tree-sitter-icu.json (exact runtime/source/material identities)
-  The small header subset is identified separately from the npm MIT license.
-  The complete upstream license file is retained verbatim, including its
-  conditional third-party notices; this does not mean that all ICU libraries
-  or dictionaries are included in this site.
-
-Emscripten 4.0.15 SDK code in the web-tree-sitter 0.26.8 runtime:
-  vendor/tree-sitter/runtime-sdk/emscripten/LICENSE (complete MIT/NCSA original)
+  provenance/tree-sitter-icu.json
+  provenance/tree-sitter-runtime-sdk.json
+  provenance/runtime-provenance.txt
+  vendor/tree-sitter/runtime-sdk/compiler-rt/LICENSE.TXT
   vendor/tree-sitter/runtime-sdk/emscripten/AUTHORS
-  vendor/tree-sitter/runtime-sdk/musl/COPYRIGHT (complete original and exceptions)
-  vendor/tree-sitter/runtime-sdk/compiler-rt/LICENSE.TXT (Apache 2.0 with LLVM exception and legacy grants)
-  vendor/tree-sitter/runtime-sdk/sources/system/lib/dlmalloc.c (Doug Lea public-domain dedication)
-  provenance/tree-sitter-runtime-sdk.json (exact runtime, source, grant and link-member identities)
-  The profile enumerates every complete selected source and generated header.
-  The pinned source/image rebuild and its diagnostic link-map build reproduce
-  the served npm runtime byte for byte. Original file-level copyright notices,
-  permission text and full SDK license documents are retained without edits.
-  These materials cover the selected Emscripten, musl, dlmalloc and compiler-rt
-  inputs, not all SDK components. They do not describe the separate grammar
-  WASM or Ktav wasm-bindgen generated payload. ICU materials are listed above.
+  vendor/tree-sitter/runtime-sdk/emscripten/LICENSE
+  vendor/tree-sitter/runtime-sdk/generated-headers/atomic_arch.h
+  vendor/tree-sitter/runtime-sdk/generated-headers/endian.h
+  vendor/tree-sitter/runtime-sdk/musl/COPYRIGHT
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/compiler-rt/emscripten_exception_builtins.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/compiler-rt/lib/builtins/ashlti3.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/compiler-rt/lib/builtins/fp_trunc.h
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/compiler-rt/lib/builtins/fp_trunc_impl.inc
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/compiler-rt/lib/builtins/lshrti3.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/compiler-rt/lib/builtins/trunctfdf2.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/compiler-rt/stack_ops.S
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/dlmalloc.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/emscripten_get_heap_size.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/emscripten_memcpy.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/emscripten_memcpy_bulkmem.S
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/emscripten_memmove.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/emscripten_memset.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/emscripten_syscall_stubs.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/include/math.h
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/isblank.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/iswalnum.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/iswalpha.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/iswblank.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/iswdigit.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/iswlower.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/iswspace.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/iswupper.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/iswxdigit.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/ctype/towctrans.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/errno/__errno_location.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/exit/abort.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/internal/libc.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/internal/pthread_impl.h
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/math/frexp.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/multibyte/wcrtomb.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/multibyte/wctomb.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/__lockfile.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/__overflow.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/__stdio_close.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/__stdio_seek.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/__stdio_write.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/__towrite.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/fputc.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/fwrite.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/putc.h
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/snprintf.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/stderr.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/vfprintf.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/stdio/vsnprintf.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/memchr.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/memcmp.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/memmove.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/memset.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/stpncpy.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/strcmp.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/strlen.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/strncat.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/strncmp.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/strncpy.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/strnlen.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/wcschr.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/string/wcslen.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/thread/default_attr.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/unistd/getpid.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/musl/src/unistd/lseek.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/sbrk.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/libc/wasi-helpers.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/pthread/library_pthread_stub.c
+  vendor/tree-sitter/runtime-sdk/sources/system/lib/pthread/pthread_self_stub.c
 
-npm components included in assets/bundle.js:
+Rust 1.99.1 standard library (toolchain notices):
+  vendor/rust-std/COPYRIGHT-library.html
+  vendor/rust-std/COPYRIGHT
+  vendor/rust-std/LICENSE-MIT
+  vendor/rust-std/LICENSE-APACHE
+
+npm components in assets/bundle.js, js-yaml 4.1.0, Tailwind CSS 3.4.19 and smol-toml 1.3.1 (license in the file header):
   vendor/npm/THIRD_PARTY_NOTICES.txt
-
-js-yaml 4.1.0:
   vendor/js-yaml.LICENSE
-
-smol-toml 1.3.1:
-  vendor/smol-toml.mjs (license and copyright notice in the file header)
-
-Tailwind CSS 3.4.19:
   vendor/tailwindcss.LICENSE
+  vendor/smol-toml.mjs
+
+Site:
+  LICENSE-MIT
+  LICENSE-APACHE

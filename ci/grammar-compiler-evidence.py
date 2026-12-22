@@ -78,11 +78,11 @@ def compiler(evidence, actual, args):
     return result.returncode
 
 
-def main(grammar, nominal_path, sdk, evidence):
-    if subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=grammar, text=True).strip() != SOURCE:
+def main(grammar, nominal_path, sdk, evidence, source=SOURCE, binary=BINARY):
+    if subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=grammar, text=True).strip() != source:
         raise ValueError('grammar source revision differs')
     nominal = read(nominal_path, 16 * 1024 * 1024)
-    if hashlib.sha256(nominal).hexdigest() != BINARY:
+    if hashlib.sha256(nominal).hexdigest() != binary:
         raise ValueError('nominal grammar differs from actual served bytes')
     evidence.mkdir()
     reviewed = reviewed_legal(Path(__file__).parent / 'licenses/grammar-sdk', evidence)
@@ -113,7 +113,7 @@ def main(grammar, nominal_path, sdk, evidence):
     prefix = shlex.join([sys.executable, '-I', str(Path(__file__).resolve()), '--compiler', str(evidence.resolve()), str(actual)])
     wrapper.write_text('#!/bin/sh\nexec ' + prefix + ' "$@"\n', encoding='utf-8')
     wrapper.chmod(0o755)
-    diagnostic_path = evidence / 'diagnostic.wasm'
+    diagnostic_path = evidence / ('diagnostic.wasm' if source == SOURCE else nominal_path.name)
     environment = {**os.environ, 'TREE_SITTER_WASI_SDK_PATH': str(wrapper.parent.parent.resolve())}
     result = subprocess.run(['tree-sitter', 'build', '--wasm', '-o', str(diagnostic_path.resolve())], cwd=grammar, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     (evidence / 'tree-sitter-stdout.txt').write_bytes(result.stdout)
@@ -122,7 +122,10 @@ def main(grammar, nominal_path, sdk, evidence):
         raise ValueError('actual diagnostic grammar build failed; see preserved compiler logs')
     diagnostic = read(diagnostic_path, 16 * 1024 * 1024)
     if diagnostic != nominal:
-        raise ValueError('diagnostic grammar bytes differ from actual served grammar')
+        offset = next((i for i, (a, b) in enumerate(zip(nominal, diagnostic)) if a != b), min(len(nominal), len(diagnostic)))
+        raise ValueError(f'diagnostic grammar bytes differ from actual served grammar at offset {offset}; '
+                         f'nominal ({len(nominal)} bytes): {nominal[offset:offset + 48].hex()}; '
+                         f'diagnostic ({len(diagnostic)} bytes): {diagnostic[offset:offset + 48].hex()}')
     trace = read(evidence / 'compiler-stderr.txt', 16 * 1024 * 1024).decode('utf-8')
     mapping = read(evidence / 'native-link.map', 16 * 1024 * 1024).decode('utf-8')
     sources = []
@@ -168,7 +171,7 @@ def main(grammar, nominal_path, sdk, evidence):
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(raw)
         legal.append({'path': relative, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()})
-    record = {'source_ref': SOURCE, 'binary_sha256': BINARY, 'diagnostic_matches_nominal': True, 'compiler': fingerprint(actual), 'map_sha256': hashlib.sha256(mapping.encode('utf-8')).hexdigest(), 'map_archive_members': archives, 'map_object_inputs': sorted(set(re.findall(r'^\s*\S+\s+\S+\s+\S+\s+(\S+[.]o):', mapping, re.M))), 'source_inputs': sources, 'sdk_legal': legal, 'reviewed_sdk_legal': reviewed, 'source_legal': source_legal, 'scope': 'Actual matching grammar build with logged compiler arguments, full selected source/header originals and diagnostic link map. SDK inventory is not proof of included code; no redistribution-rights approval or served asset change.'}
+    record = {'source_ref': source, 'binary_sha256': binary, 'diagnostic_matches_nominal': True, 'compiler': fingerprint(actual), 'map_sha256': hashlib.sha256(mapping.encode('utf-8')).hexdigest(), 'map_archive_members': archives, 'map_object_inputs': sorted(set(re.findall(r'^\s*\S+\s+\S+\s+\S+\s+(\S+[.]o):', mapping, re.M))), 'source_inputs': sources, 'sdk_legal': legal, 'reviewed_sdk_legal': reviewed, 'source_legal': source_legal, 'scope': 'Actual matching grammar build with logged compiler arguments, full selected source/header originals and diagnostic link map. SDK inventory is not proof of included code; no redistribution-rights approval or served asset change.'}
     (evidence / 'verification.json').write_text(json.dumps(record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(record, sort_keys=True))
 

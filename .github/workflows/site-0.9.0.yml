@@ -1,0 +1,202 @@
+name: Site 0.9.0 build and verification
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+# No job-wide GitHub token: the fine-grained GITHUB_TOKEN is passed only to
+# the two steps that call gh (run/artifact metadata). It remains scoped to
+# THIS repository only; cross-repo GITHUB_TOKEN access to ktav-lang/js run
+# metadata/artifacts is NOT verified by that grant and is an external CI
+# prerequisite (e.g. org/repo settings or a PAT/proxy step). Every npm,
+# Node, cargo, wasm-pack, project-build and browser step runs without a
+# token (the build script unsets it first thing).
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-and-verify:
+    name: Build pinned WASM and verify site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+      TZ: UTC
+      LC_ALL: C
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve pinned candidate inputs
+        id: inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          resolve() {
+            gh api "repos/$1/commits/$2" --jq '.sha'
+          }
+          tree_of() {
+            gh api "repos/$1/commits/$2" --jq '.commit.tree.sha'
+          }
+          js_full="$(resolve ktav-lang/js 5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860)"
+          # Accepted specification commit, matching the JS spec gitlink.
+          spec_pin=e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76
+          spec_full="$(resolve ktav-lang/spec "$spec_pin")"
+          grammar_full="$(resolve ktav-lang/tree-sitter-ktav c312521b30c4c6b8d932421f0b381127f23e0986)"
+          core_pin=125daa50887cd38426ab504c6886588b5a9a1bc5
+          core_full="$(resolve ktav-lang/rust "$core_pin")"
+          test "$core_full" = "$core_pin"
+          run_head_full="$js_full"
+          tooling_ref_full="$js_full"
+          expected_tree=fd6008d85761d50a60559c89a1140da792612826
+          check() {
+            case "$1" in "$2"*) ;; *) printf 'Resolved SHA does not match pinned prefix: %s %s\n' "$2" "$1" >&2; exit 1;; esac
+          }
+          test "$js_full" = 5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860
+          # Exact full-SHA equality for the spec (not a prefix check):
+          test "$spec_full" = "$spec_pin" || { printf 'Spec commit %s does not equal the pinned full spec commit %s\n' "$spec_full" "$spec_pin" >&2; exit 1; }
+          test "$grammar_full" = c312521b30c4c6b8d932421f0b381127f23e0986
+          check "$core_full" 125daa5
+          check "$run_head_full" 5d88cf9
+          check "$tooling_ref_full" 5d88cf9
+          js_tree="$(tree_of ktav-lang/js "$js_full")"
+          spec_tree="$(tree_of ktav-lang/spec "$spec_full")"
+          corpus_tree="$(gh api "repos/ktav-lang/spec/git/trees/$spec_tree?recursive=1" --jq 'select(.truncated == false) | .tree[] | select(.type == "tree" and .path == "versions/0.9/tests") | .sha')"
+          test "$corpus_tree" = a6dd5b4cb5cfcebcd117499f4f628e987ee9b77e
+          run_tree="$(tree_of ktav-lang/js "$run_head_full")"
+          # The spec identity is resolved, recorded and compared as its own
+          # tree exactly as supplied; it is never treated as the core link.
+          test -n "$spec_tree" || { printf 'Could not resolve the spec tree SHA\n' >&2; exit 1; }
+          if test "$js_tree" != "$expected_tree" || test "$run_tree" != "$expected_tree"; then
+            printf 'Source tree mismatch: js main tree %s, run head tree %s, expected %s\n' "$js_tree" "$run_tree" "$expected_tree" >&2
+            exit 1
+          fi
+          run_meta="$(gh api "repos/ktav-lang/js/actions/runs/49731997870" \
+            --jq '{head_sha: .head_sha, status: .status, conclusion: .conclusion}')"
+          run_head="$(printf '%s' "$run_meta" | jq -r '.head_sha')"
+          run_status="$(printf '%s' "$run_meta" | jq -r '.status')"
+          run_conclusion="$(printf '%s' "$run_meta" | jq -r '.conclusion')"
+          if test "$run_head" != "$run_head_full"; then
+            printf 'Run 49731997870 head_sha %s does not match resolved producer-run head %s\n' "$run_head" "$run_head_full" >&2
+            exit 1
+          fi
+          if test "$run_status" != completed || test "$run_conclusion" != success; then
+            printf 'Run 49731997870 is not a successful completed run (status=%s conclusion=%s)\n' "$run_status" "$run_conclusion" >&2
+            exit 1
+          fi
+          jq -n \
+            --arg js "$js_full" --arg spec "$spec_full" --arg spec_tree "$spec_tree" \
+            --arg grammar "$grammar_full" --arg core "$core_full" \
+            --arg tooling_ref "$tooling_ref_full" \
+            --arg run_head "$run_head_full" --arg run_status "$run_status" --arg run_conclusion "$run_conclusion" \
+            --arg js_tree "$js_tree" --arg run_tree "$run_tree" --arg expected_tree "$expected_tree" \
+            '{js: {repo: "ktav-lang/js", short: "5d88cf9", full: $js, tree_sha: $js_tree},
+              spec: {repo: "ktav-lang/spec", short: "e946fa0", full: $spec, tree_sha: $spec_tree,
+                     js_gitlink: "e946fa0a2c4fbc0529c4f47c6f0ee516c0216a76", corpus_tree: "a6dd5b4cb5cfcebcd117499f4f628e987ee9b77e"},
+              grammar: {repo: "ktav-lang/tree-sitter-ktav", short: "c312521", full: $grammar},
+              core: {repo: "ktav-lang/rust", short: "125daa5", full: $core,
+                     scope: "crates.io dependency of ktav-js, pinned by Cargo.toml and the pre-build Cargo.lock (NOT a submodule)"},
+              tooling_ref: {repo: "ktav-lang/js", short: "5d88cf9", full: $tooling_ref,
+                            scope: "producer tooling ref (operator-supplied fact)"},
+              source_tree: {expected: $expected_tree, js: $js_tree, run: $run_tree, equal: true},
+              run: {repo: "ktav-lang/js", id: "49731997870", artifact: "native-npm-release-packages",
+                    head_short: "5d88cf9", head_sha: $run_head, tree_sha: $run_tree,
+                    status: $run_status, conclusion: $run_conclusion}}' \
+            > "$RUNNER_TEMP/candidate-inputs.json"
+          {
+            printf 'js_full=%s\n' "$js_full"
+            printf 'grammar_full=%s\n' "$grammar_full"
+            printf 'spec_full=%s\n' "$spec_full"
+            printf 'spec_tree=%s\n' "$spec_tree"
+          } >> "$GITHUB_OUTPUT"
+      - name: Check out candidate JS source
+        uses: actions/checkout@v4
+        with:
+          repository: ktav-lang/js
+          ref: ${{ steps.inputs.outputs.js_full }}
+          path: _sources/ktav-js
+          submodules: true
+          persist-credentials: false
+      - name: Check out candidate grammar source
+        uses: actions/checkout@v4
+        with:
+          repository: ktav-lang/tree-sitter-ktav
+          ref: ${{ steps.inputs.outputs.grammar_full }}
+          path: _sources/tree-sitter-ktav
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: rust-docs
+          targets: wasm32-unknown-unknown
+      - name: Install verified build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          about_archive="$(mktemp -d "$RUNNER_TEMP/about-download.XXXXXX")"
+          about_tools="$(mktemp -d "$RUNNER_TEMP/about-tools.XXXXXX")"
+          curl -fsSL https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz -o "$about_archive/archive.tar.gz"
+          printf '%s  %s\n' 3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4 "$about_archive/archive.tar.gz" | sha256sum --check
+          tar -xzf "$about_archive/archive.tar.gz" --strip-components=1 -C "$about_tools"
+          printf '%s\n' "$about_tools" >> "$GITHUB_PATH"
+
+          cli_archive="$(mktemp -d "$RUNNER_TEMP/tree-sitter-download.XXXXXX")"
+          cli_tools="$(mktemp -d "$RUNNER_TEMP/tree-sitter-tools.XXXXXX")"
+          curl -fsSL https://github.com/tree-sitter/tree-sitter/releases/download/v0.26.8/tree-sitter-linux-x64.gz -o "$cli_archive/tree-sitter.gz"
+          printf '%s  %s\n' 9754a32800f0b970152782df177b4a47c711e34e651a7aceb384d8bd29fa136e "$cli_archive/tree-sitter.gz" | sha256sum --check
+          gzip -dc "$cli_archive/tree-sitter.gz" > "$cli_tools/tree-sitter"
+          chmod 0755 "$cli_tools/tree-sitter"
+          printf '%s\n' "$cli_tools" >> "$GITHUB_PATH"
+
+          wasi_archive="$(mktemp -d "$RUNNER_TEMP/wasi-download.XXXXXX")"
+          wasi_tools="$(mktemp -d "$RUNNER_TEMP/wasi-tools.XXXXXX")"
+          curl -fsSL https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz -o "$wasi_archive/archive.tar.gz"
+          printf '%s  %s\n' 87d1d1a2879d139cdc624b968efad3d4a97b8078cdff95e63ac88ecafd1a0171 "$wasi_archive/archive.tar.gz" | sha256sum --check
+          tar -xzf "$wasi_archive/archive.tar.gz" --strip-components=1 -C "$wasi_tools"
+          printf 'TREE_SITTER_WASI_SDK_PATH=%s\n' "$wasi_tools" >> "$GITHUB_ENV"
+
+          wp_archive="$(mktemp -d "$RUNNER_TEMP/wasm-pack-download.XXXXXX")"
+          wp_tools="$(mktemp -d "$RUNNER_TEMP/wasm-pack-tools.XXXXXX")"
+          curl -fsSL https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz -o "$wp_archive/archive.tar.gz"
+          printf '%s  %s\n' 410101009739b9d01c7d5affaaad6e9c9a24b4cba6791a4805db8e89b9bf7af2 "$wp_archive/archive.tar.gz" | sha256sum --check
+          tar -xzf "$wp_archive/archive.tar.gz" --strip-components=1 -C "$wp_tools"
+
+          wb_archive="$(mktemp -d "$RUNNER_TEMP/wasm-bindgen-download.XXXXXX")"
+          wb_tools="$(mktemp -d "$RUNNER_TEMP/wasm-bindgen-tools.XXXXXX")"
+          # Version pinned to match provenance/wasm-bindgen.txt; wasm-pack
+          # uses the CLI already on PATH instead of downloading one.
+          curl -fsSL https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz -o "$wb_archive/archive.tar.gz"
+          printf '%s  %s\n' 82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e "$wb_archive/archive.tar.gz" | sha256sum --check
+          tar -xzf "$wb_archive/archive.tar.gz" --strip-components=1 -C "$wb_tools"
+          printf '%s\n%s\n' "$wp_tools" "$wb_tools" >> "$GITHUB_PATH"
+      - name: Build and verify 0.9.0
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/build-site-0.9.0.sh
+      - name: Upload built site
+        if: always() && steps.build.outputs.stage != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-0.9.0
+          path: ${{ steps.build.outputs.stage }}
+          if-no-files-found: error
+      - name: Upload candidate provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-0.9.0-provenance
+          path: ${{ runner.temp }}/candidate-provenance/
+          if-no-files-found: error
+      - name: Upload grammar compiler evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-0.9.0-grammar-evidence
+          path: ${{ runner.temp }}/grammar-compiler-evidence/
+          if-no-files-found: warn
