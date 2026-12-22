@@ -14,7 +14,7 @@ accepted = [
 
 [ktav-wasm.clarify]
 license = "MIT OR Apache-2.0"
-override-git-commit = "562deb3fde092d63a78f359be095e5079929d0d1"
+override-git-commit = "5d88cf9bb3b40b1a045cfdbff7ebed31c5b09860"
 
 [[ktav-wasm.clarify.git]]
 path = "LICENSE-MIT"

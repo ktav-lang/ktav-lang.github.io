@@ -432,7 +432,7 @@ def main(argv):
             raise SystemExit(f"Staged candidate product is missing: {rel}")
         products[rel] = sha256_file(path)
 
-    lock_target = out_dir / "ktav-js-0.9.0-candidate-Cargo.lock"
+    lock_target = out_dir / "ktav-js-0.9.0-Cargo.lock"
     if cargo_lock.is_symlink() or not cargo_lock.is_file():
         raise SystemExit(f"Candidate JS Cargo lock is missing or not a regular file: {cargo_lock}")
     cargo_lock_raw = cargo_lock.read_bytes()
@@ -452,7 +452,7 @@ def main(argv):
     js_lock_target.write_bytes(js_lock_raw)
 
     report = {
-        "candidate_version": "0.9.0-candidate (not released)",
+        "candidate_version": "0.9.0",
         "pinned_inputs": inputs,
         "producer_run": {
             "scope": (

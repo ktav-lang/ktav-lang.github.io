@@ -125,8 +125,8 @@ const CMP_MARKS = [
 const I18N = {
     en: {
         htmlLang: "en",
-        nav: { converter: "Converter", compare: "Compare", spec: "Spec 0.8", why: "Why ktav?" },
-        links: { spec: "https://github.com/ktav-lang/spec/blob/main/versions/0.8/spec.md" },
+        nav: { converter: "Converter", compare: "Compare", spec: "Spec 0.9", why: "Why ktav?" },
+        links: { spec: "https://github.com/ktav-lang/spec#full-specification" },
         hero: {
             badge: "Format + full ecosystem",
             title1: "Easy to read, type, and edit.",
@@ -138,7 +138,7 @@ const I18N = {
                 pure backends — <span style="color:var(--ink)">WebAssembly in the browser</span> —
                 plus a tree-sitter grammar and LSP &amp; editor plugins, out of the box.`,
             try: "Try the converter ↓",
-            spec: "Read the spec 0.8",
+            spec: "Read the spec 0.9",
             libs: "Libraries",
             ides: "Editors",
         },
@@ -210,14 +210,14 @@ const I18N = {
                 swap it for JSON in an API. If you need schemas, types and logic inside the config
                 itself, tools like CUE or Dhall go further. Ktav deliberately stays small and readable.`,
         },
-        footer: { license: "Dual-licensed under MIT OR Apache-2.0", thirdParty: "Third-party licenses", spec: "Specification 0.8", js: "JS / WASM", repos: "All repos" },
+        footer: { license: "Dual-licensed under MIT OR Apache-2.0", thirdParty: "Third-party licenses", spec: "Specification 0.9", js: "JS / WASM", repos: "All repos" },
         status: { ok: "Converted", notes: (n) => `Converted with ${n} note${n > 1 ? "s" : ""}` },
     },
 
     ru: {
         htmlLang: "ru",
-        nav: { converter: "Конвертер", compare: "Сравнение", spec: "Спека 0.8", why: "Зачем ktav?" },
-        links: { spec: "https://github.com/ktav-lang/spec/blob/main/versions/0.8/spec.ru.md" },
+        nav: { converter: "Конвертер", compare: "Сравнение", spec: "Спека 0.9", why: "Зачем ktav?" },
+        links: { spec: "https://github.com/ktav-lang/spec/blob/main/README.ru.md#полная-спецификация" },
         hero: {
             badge: "Формат + готовая экосистема",
             title1: "Удобно читать, набирать и править,",
@@ -229,7 +229,7 @@ const I18N = {
                 чистыми реализациями (<span style="color:var(--ink)">WebAssembly в браузере</span>) —
                 плюс грамматика tree-sitter, LSP и плагины редакторов, из коробки.`,
             try: "Открыть конвертер ↓",
-            spec: "Читать спецификацию 0.8",
+            spec: "Читать спецификацию 0.9",
             libs: "Библиотеки",
             ides: "Редакторы",
         },
@@ -302,14 +302,14 @@ const I18N = {
                 Если нужны схемы, типы и логика внутри самого конфига — CUE или Dhall дают больше.
                 Ktav намеренно остаётся маленьким и читаемым.`,
         },
-        footer: { license: "Двойная лицензия MIT OR Apache-2.0", thirdParty: "Лицензии зависимостей", spec: "Спецификация 0.8", js: "JS / WASM", repos: "Все репозитории" },
+        footer: { license: "Двойная лицензия MIT OR Apache-2.0", thirdParty: "Лицензии зависимостей", spec: "Спецификация 0.9", js: "JS / WASM", repos: "Все репозитории" },
         status: { ok: "Готово", notes: (n) => `Готово, замечаний: ${n}` },
     },
 
     zh: {
         htmlLang: "zh",
-        nav: { converter: "转换器", compare: "对比", spec: "规范 0.8", why: "为什么用 ktav？" },
-        links: { spec: "https://github.com/ktav-lang/spec/blob/main/versions/0.8/spec.zh.md" },
+        nav: { converter: "转换器", compare: "对比", spec: "规范 0.9", why: "为什么用 ktav？" },
+        links: { spec: "https://github.com/ktav-lang/spec/blob/main/README.zh.md#完整规范" },
         hero: {
             badge: "格式 + 完整生态",
             title1: "易读、易写、易改的配置，",
@@ -321,7 +321,7 @@ const I18N = {
                 （<span style="color:var(--ink)">浏览器中用 WebAssembly</span>），
                 外加 tree-sitter 语法以及开箱即用的 LSP 与编辑器插件。`,
             try: "试用转换器 ↓",
-            spec: "阅读规范 0.8",
+            spec: "阅读规范 0.9",
             libs: "库",
             ides: "编辑器",
         },
@@ -387,7 +387,7 @@ const I18N = {
             a4: `Ktav 是<em>配置</em>语言，而非数据交换格式——别在 API 里用它替代 JSON。
                 若你需要在配置内置模式、类型与逻辑，CUE 或 Dhall 走得更远。Ktav 刻意保持小巧而易读。`,
         },
-        footer: { license: "双重许可 MIT OR Apache-2.0", thirdParty: "第三方许可证", spec: "规范 0.8", js: "JS / WASM", repos: "全部仓库" },
+        footer: { license: "双重许可 MIT OR Apache-2.0", thirdParty: "第三方许可证", spec: "规范 0.9", js: "JS / WASM", repos: "全部仓库" },
         status: { ok: "已转换", notes: (n) => `已转换，有 ${n} 条提示` },
     },
 };

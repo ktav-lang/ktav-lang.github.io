@@ -1,49 +1,7 @@
-name: Site 0.9.0 candidate verification (artifact-only, no deploy)
+name: Site 0.9.0 build and verification
 
 on:
   pull_request:
-    paths:
-      - '.github/workflows/site-0.9.0-candidate.yml'
-      - 'ci/build-site-0.9.0-candidate.sh'
-      - 'ci/candidate_page.py'
-      - 'ci/inspect_candidate_artifact.py'
-      - 'ci/verify_inline_wasm_binding.py'
-      - 'ci/test_verify_inline_wasm_binding.py'
-      - 'ci/candidate_provenance.py'
-      - 'ci/test_candidate_provenance.py'
-      - 'ci/grammar-compiler-evidence.py'
-      - 'ci/grammar-compiler-evidence-candidate.py'
-      - 'ci/test_grammar_compiler_evidence.py'
-      - 'ci/test_grammar_compiler_evidence_candidate.py'
-      - 'ci/test_candidate_page.py'
-      - 'ci/test_inspect_candidate_artifact.py'
-      - 'ci/candidate-smoke.mjs'
-      - 'ci/browser-smoke-candidate.mjs'
-      - 'ci/candidate_notices.py'
-      - 'ci/stage-runtime-sdk-materials.py'
-      - 'ci/check-tree-sitter-runtime-notices.py'
-      - 'ci/test_tree_sitter_runtime_notices.py'
-      - 'ci/licenses/**'
-      - 'vendor/rust-std/**'
-      - 'THIRD_PARTY_NOTICES.txt'
-      - 'ci/check-js-tool-licenses.mjs'
-      - 'ci/check-js-tool-licenses.test.mjs'
-      - 'ci/npm-notices.mjs'
-      - 'ci/npm-notices.test.mjs'
-      - 'ci/check-tree-sitter-icu.mjs'
-      - 'ci/check-tree-sitter-icu.test.mjs'
-      - 'assets/**'
-      - 'vendor/js-yaml.mjs'
-      - 'vendor/smol-toml.mjs'
-      - 'vendor/js-yaml.LICENSE'
-      - 'vendor/tailwindcss.LICENSE'
-      - 'vendor/tree-sitter/**'
-      - 'provenance/**'
-      - 'index.html'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'LICENSE-MIT'
-      - 'LICENSE-APACHE'
   workflow_dispatch:
 
 # No job-wide GitHub token: the fine-grained GITHUB_TOKEN is passed only to
@@ -58,8 +16,8 @@ permissions:
   actions: read
 
 jobs:
-  candidate-verify:
-    name: Stage 0.9.0 candidate and verify in browser
+  build-and-verify:
+    name: Build pinned WASM and verify site
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -216,28 +174,29 @@ jobs:
           printf '%s  %s\n' 82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e "$wb_archive/archive.tar.gz" | sha256sum --check
           tar -xzf "$wb_archive/archive.tar.gz" --strip-components=1 -C "$wb_tools"
           printf '%s\n%s\n' "$wp_tools" "$wb_tools" >> "$GITHUB_PATH"
-      - name: Stage and verify 0.9.0 candidate
+      - name: Build and verify 0.9.0
         id: build
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash ci/build-site-0.9.0-candidate.sh
-      - name: Upload candidate site artifact (not deployed)
+        run: bash ci/build-site-0.9.0.sh
+      - name: Upload built site
+        if: always() && steps.build.outputs.stage != ''
         uses: actions/upload-artifact@v4
         with:
-          name: site-0.9.0-candidate
+          name: site-0.9.0
           path: ${{ steps.build.outputs.stage }}
           if-no-files-found: error
       - name: Upload candidate provenance
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: site-0.9.0-candidate-provenance
+          name: site-0.9.0-provenance
           path: ${{ runner.temp }}/candidate-provenance/
           if-no-files-found: error
       - name: Upload grammar compiler evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: site-0.9.0-candidate-grammar-evidence
+          name: site-0.9.0-grammar-evidence
           path: ${{ runner.temp }}/grammar-compiler-evidence/
           if-no-files-found: warn

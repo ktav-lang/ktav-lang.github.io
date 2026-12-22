@@ -73,13 +73,13 @@ build/data/icons.php   shared brand logos (icon() helper)
 
 - **Ktav** parse/serialize runs on the **official WASM bindings**, vendored
   self-contained at `vendor/ktav/ktav.inline.js` (wasm base64-embedded, one
-  file), built from `ktav-lang/js` at ktav **0.8.1** (`npm run build:wasm`,
-  then copy `dist/wasm/web/ktav.inline.js`). Spec **0.8.0**: `##` comments,
+  file), built from `ktav-lang/js` at ktav **0.9.0** by
+  `ci/build-site-0.9.0.sh`. Spec **0.9.0**: `##` comments,
   numbers/bools inferred from `:` (a leading-zero number such as `00544` stays
   a string), `::` forces a literal string, quoted keys (`"log.file": …`) keep
   dots and spaces, `\uXXXX` escapes. Errors arrive as a JSON envelope; the
-  converter shows its `message`. The build pins its Cargo graph in
-  `provenance/ktav-js-0.8.1-Cargo.lock`; dependency license texts are in
+  converter shows its `message`. The build uses the Cargo.lock
+  committed in `ktav-lang/js`; dependency license texts are in
   `vendor/ktav/THIRD_PARTY_NOTICES.txt`.
 - **JSON** native · **YAML** `js-yaml` · **TOML** `smol-toml` · **INI** a small
   hand-rolled parser/serializer in `converter.js`.
@@ -95,62 +95,15 @@ build/data/icons.php   shared brand logos (icon() helper)
 All five formats are edited in CodeMirror 6 (`assets/cm-editor.js`). Ktav is
 coloured by the canonical tree-sitter grammar (`assets/cm-ktav.js`): the
 vendored `vendor/tree-sitter/tree-sitter-ktav.wasm` and `highlights.scm` come
-from `ktav-lang/tree-sitter-ktav` **0.8.1** for spec 0.8 (`node playground/build.mjs`
-writes the wasm to `playground/out/`; copy it together with
-`queries/highlights.scm`).
+from `ktav-lang/tree-sitter-ktav` **0.9.0**, built by the same script.
 
-## 0.9.0 candidate pipeline (CI-only, artifact-only)
+## Verification
 
-`.github/workflows/site-0.9.0-candidate.yml` stages a **candidate** 0.9.0
-playground without deploying anything (`contents: read` plus `actions: read`,
-uploads artifacts only). It pins candidate sources (ktav-js `ae91b6a`; core
-commit `c1d569f60b7f64fe94b5f022082a52c0bcac194e` of `ktav-lang/rust`, a
-Cargo git dependency pinned by the checkout's `Cargo.toml` and committed
-pre-build `Cargo.lock`, not a submodule; tree-sitter-ktav `914b245`; spec
-`6390786` and JS spec gitlink `a452756`, both checked against corpus tree
-`3946b170dede020b7229b92f1b21165f820015a8`), downloads the accepted JS
-candidate build artifact `native-npm-release-packages` (nine npm tarballs plus
-`native-npm-release-manifest.json`; there is **no** standalone
-`ktav.inline.js` in it) from ktav-lang/js run 47119177410 into a fresh empty
-directory and uses it **as data only** (parse/copy/hash; never executed or
-imported; that producer artifact is comparison data — it is not a
-publication, reproduction source or download, and the staged page is the
-staged 0.9.0 **site** candidate). The converter/WASM is built in CI from the
-pinned checked-out JS source with a sha256-pinned wasm-pack/wasm-bindgen
-toolchain, only the invocations that resolve to the lock-enforcing wrapper
-through its PATH interception are evidenced: the wrapper inserts `--locked`
-only into allowlisted `cargo build` invocations and logs each intercepted
-argv vector (read-only allowlisted probes run unmodified,
-without `--locked`; the wrapper evidence accounts only for the invocations it
-intercepts and cannot prove that no Cargo invocation bypassed the wrapped
-PATH — it is not evidence about every Cargo invocation, with per-build
-`Cargo.lock` cmp + `git diff --exit-code` proof, sanitized into the
-provenance artifact), built twice and compared byte-for-byte, and its wasm
-bytes are compared against the main package tarball's wasm entries selected
-from the nine packages; only the source-built candidate is staged and
-smoked (Node and real-browser via `ci/browser-smoke-candidate.mjs`, which
-additionally binds the WASM payload embedded in the actual served
-`assets/bundle.js` response to the pre-recorded source-built web wasm
-digest). The browser smoke additionally requires the successful WebAssembly
-instance that exported the Ktav ABI functions `loads`/`dumps` to be created
-from exactly those bytes and to perform the asserted conversion, and verifies
-the observed tree-sitter runtime/grammar compilations against the staged
-runtime/grammar digests. The GitHub token is unset from the
-environment before every npm/Node/cargo/build/browser step and never reaches
-the browser process. `ci/candidate_provenance.py` emits exact hashes,
-licenses, both candidate lockfiles, the build environment (toolchain, recipe,
-Rust std notice coverage), all nine tarball identities and the native
-manifest; it distinguishes producer-run metadata (comparison data) from the
-independent rebuild and does not claim the producer run used the recorded
-locks. The producer run head (`da0026d…`) and JS main (`ae91b6a…`) are
-verified as distinct commits sharing exactly the pinned source tree, not as
-equal SHAs. **0.9.0 is not released**: the staged page is `noindex`, has no
-canonical/og:url/schema public-root URL, is loudly labelled "candidate — not
-released" with `softwareVersion` `0.9.0-candidate`, and marks the
-specification links as stable-0.8-only while surfacing the pinned candidate
-spec commit; it never presents a 0.9.0 npm/crates/plugin/release as live; the public 0.8.1
-page and its workflow stay byte-identical (the script ends with
-`git diff --exit-code` over the public tree).
+`.github/workflows/site-0.9.0.yml` rebuilds the converter and the grammar from
+the 0.9.0 release commits, compares the WASM with the published npm build, runs
+the Node and browser checks, and requires the committed files to match the
+result byte for byte. After changing the page or `assets/*.js`, take the
+rebuilt files from its `site-0.9.0` artifact.
 
 ## Theme & language
 

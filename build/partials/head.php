@@ -39,8 +39,8 @@
         "operatingSystem": "Any",
         "description": "A minimalist configuration format with official parsers in 7 languages, a tree-sitter grammar, and LSP/editor plugins. Includes an in-browser JSON/YAML/TOML/INI ⇄ Ktav converter.",
         "url": "https://ktav-lang.github.io/",
-        "softwareVersion": "0.8.0",
-        "softwareHelp": "https://github.com/ktav-lang/spec/blob/main/versions/0.8/spec.md",
+        "softwareVersion": "0.9.0",
+        "softwareHelp": "https://github.com/ktav-lang/spec#full-specification",
         "license": "https://spdx.org/licenses/MIT.html",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
     }

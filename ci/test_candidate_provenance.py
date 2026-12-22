@@ -3,7 +3,7 @@
 No filesystem, network or Git access: exercises only the report-assembly
 validation of carry_source_manifest and of the browser bundle binding helper
 against the exact shapes emitted by inspect_candidate_artifact.py and
-browser-smoke-candidate.mjs.
+browser-smoke.mjs.
 """
 
 import sys

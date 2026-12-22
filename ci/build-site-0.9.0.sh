@@ -346,20 +346,11 @@ evidence="$RUNNER_TEMP/grammar-compiler-evidence"
 SOURCE_DATE_EPOCH="$grammar_epoch" python3 -I "$root/ci/grammar-compiler-evidence-candidate.py" "$grammar" \
   "$RUNNER_TEMP/candidate-grammar.wasm" "$TREE_SITTER_WASI_SDK_PATH" "$evidence" "$inputs"
 
-# --- Candidate dependency license notices (candidate Cargo graph). ---------
-# The stable provenance/about.toml clarifies ktav-wasm against the stable JS
-# commit; the candidate notices must identify the pinned candidate JS source,
-# so generate a throwaway config replacing only the override commit.
-stable_commit=562deb3fde092d63a78f359be095e5079929d0d1
+# --- Dependency license notices for the released JS commit. ----------------
 js_full="$(python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))["js"]["full"])' "$inputs")"
-candidate_about="$(mktemp "$RUNNER_TEMP/candidate-about.XXXXXX.toml")"
-sed "s/$stable_commit/$js_full/" "$root/provenance/about.toml" > "$candidate_about"
-if grep -Fq "$stable_commit" "$candidate_about" || ! grep -Fq "override-git-commit = \"$js_full\"" "$candidate_about"; then
-  printf '%s\n' 'Candidate about.toml override commit was not replaced' >&2
-  exit 1
-fi
+grep -Fxq "override-git-commit = \"$js_full\"" "$root/provenance/about.toml"
 ktav_notices="$(mktemp "$RUNNER_TEMP/candidate-ktav-notices.XXXXXX")"
-(cd "$js" && cargo about generate --config "$candidate_about" --manifest-path crates/wasm/Cargo.toml --locked --target wasm32-unknown-unknown "$root/provenance/notices.hbs") > "$ktav_notices"
+(cd "$js" && cargo about generate --config "$root/provenance/about.toml" --manifest-path crates/wasm/Cargo.toml --locked --target wasm32-unknown-unknown "$root/provenance/notices.hbs") > "$ktav_notices"
 test -s "$ktav_notices"
 if grep -Fq '<year> <copyright holders>' "$ktav_notices"; then
   printf '%s\n' 'Candidate notice contains an unresolved copyright placeholder' >&2
@@ -418,7 +409,9 @@ if hashlib.sha256(raw).hexdigest() != profile['runtime_sha256']:
 EOF
 
 # --- Assemble the candidate stage in a scratch tree (public bytes untouched).
-stage="$(mktemp -d "$RUNNER_TEMP/site-0.9.0-candidate.XXXXXX")"
+(cd "$root" && php build/build.php)
+stage="$(mktemp -d "$RUNNER_TEMP/site-0.9.0.XXXXXX")"
+printf 'stage=%s\n' "$stage" >> "$GITHUB_OUTPUT"
 build="$(mktemp -d "$RUNNER_TEMP/candidate-build.XXXXXX")"
 mkdir -p "$build/assets" "$build/vendor/ktav" "$build/vendor/tree-sitter" \
   "$stage/assets" "$stage/vendor/ktav" "$stage/vendor/npm" "$stage/vendor/tree-sitter/icu" \
@@ -468,7 +461,7 @@ cp "$build/vendor/tree-sitter/tree-sitter-ktav.wasm" "$build/vendor/tree-sitter/
 cp "$root/vendor/tree-sitter/web-tree-sitter.LICENSE" "$stage/vendor/tree-sitter/"
 cp "$root/vendor/tree-sitter/icu/LICENSE" "$root/vendor/tree-sitter/icu/utf8.h" "$root/vendor/tree-sitter/icu/utf16.h" "$root/vendor/tree-sitter/icu/umachine.h" "$stage/vendor/tree-sitter/icu/"
 cp "$root/provenance/tree-sitter-icu.json" "$root/provenance/tree-sitter-runtime-sdk.json" "$stage/provenance/"
-printf '%s\n' 'runtime_provenance: the runtime binary shipped by the candidate is the stable, CI-verified web-tree-sitter 0.26.8 (check-tree-sitter-icu.mjs asserts its digest); the candidate code uses those bytes. No candidate runtime rebuild evidence was generated and no runtime rebuild is claimed.' > "$stage/provenance/candidate-runtime-provenance.txt"
+printf '%s\n' 'The served runtime is the npm web-tree-sitter 0.26.8 binary; ci/check-tree-sitter-icu.mjs checks its digest.' > "$stage/provenance/runtime-provenance.txt"
 # Stage the exact runtime-sdk originals the copied profile references, so the
 # staged profile never points at absent paths (verified profile bytes, no
 # symlinks, byte-for-byte identity re-checked per material).
@@ -488,14 +481,10 @@ for rust_std_file in COPYRIGHT-library.html COPYRIGHT LICENSE-MIT LICENSE-APACHE
   cmp "$rust_legal/$rust_std_file" "$stage/vendor/rust-std/$rust_std_file"
 done
 cp "$root/package-lock.json" "$stage/package-lock.json"
-python3 -I "$root/ci/candidate_page.py" "$root/index.html" "$inputs" "$stage/index.html"
+cp "$root/index.html" "$stage/index.html"
 
-# --- Candidate root aggregate notice: the transformed page keeps the stable
-# footer link to THIRD_PARTY_NOTICES.txt, but the stable root file describes
-# the 0.8.1 site and references paths that are not staged for the candidate.
-# Generate a candidate-specific notice in the stage only, failing closed if
-# any listed path is missing or empty. ---------------------------------------
-python3 -I "$root/ci/candidate_notices.py" "$stage" "$inputs"
+# --- Root notice listing exactly the served license files. -----------------
+python3 -I "$root/ci/site_notices.py" "$stage" "$inputs"
 # Validate the staged candidate: profile/runtime/lock identity plus every
 # profile-listed runtime-sdk original must exist byte-for-byte in the stage,
 # and the aggregate notice must reference the required runtime roles.
@@ -505,7 +494,7 @@ python3 -I "$root/ci/check-tree-sitter-runtime-notices.py" "$stage"
 # --- Candidate Node smoke, then browser smoke against the staged artifact.
 # Both run with the token unset (see the top of this script); the browser
 # process receives no credentials. ------------------------------------------
-(cd "$root" && node ci/candidate-smoke.mjs "$stage")
+(cd "$root" && node ci/site-smoke.mjs "$stage")
 (cd "$js" && npx --no-install playwright install --with-deps chromium)
 # Browser CI identity binding: pass the pre-recorded source-built web wasm
 # digest (this exact byte sequence was already cmp-proven equal to the
@@ -537,7 +526,7 @@ for expected_wasm_digest in "$runtime_wasm_digest" "$grammar_wasm_digest"; do
   case "$expected_wasm_digest" in *[!0-9a-f]*) printf 'runtime/grammar wasm digest is not lowercase hex\n' >&2; exit 1;; esac
 done
 (cd "$root" && CANDIDATE_BUNDLE_BINDING_OUT="$RUNNER_TEMP/candidate-browser-bundle-wasm-binding.json" \
-  node ci/browser-smoke-candidate.mjs "$stage" "$web_wasm_digest" "$runtime_wasm_digest,$grammar_wasm_digest")
+  node ci/browser-smoke.mjs "$stage" "$web_wasm_digest" "$runtime_wasm_digest,$grammar_wasm_digest")
 test -s "$RUNNER_TEMP/candidate-browser-bundle-wasm-binding.json"
 
 # --- Exact provenance evidence artifacts. ----------------------------------
@@ -570,7 +559,7 @@ env = {
         "npm ci --ignore-scripts (isolated JS tooling; eight native placeholders excluded)",
         "npm run build:wasm (ktav-js checkout; each intercepted Cargo invocation resolved through a lock-enforcing wrapper with an explicit allowlist: cargo build ran with an inserted --locked, read-only probes (metadata/locate-project/--version/-V/-h/help/--list) passed through unchanged, all other subcommands rejected; each intercepted argv vector logged; wrapper evidence accounts only for the invocations it intercepted and cannot rule out an unwrapped bypass; wasm-pack build --release crates/wasm, web + bundler targets)",
         "npm run build:wasm (second time, determinism: web ktav_bg.wasm, bundler ktav_bg.wasm and ktav.inline.js each compared byte-for-byte; same Cargo lock wrapper)",
-        "cargo about generate --locked --target wasm32-unknown-unknown (candidate about.toml override commit)",
+        "cargo about generate --locked --target wasm32-unknown-unknown (about.toml pinned to the JS release commit)",
         "tree-sitter build --wasm (twice, compared byte-for-byte)",
         "npx esbuild assets/app.js --bundle (scratch tree with copied node_modules)",
     ],
@@ -638,7 +627,8 @@ json.dump(env, open(sys.argv[1], "w", encoding="utf-8"), indent=2, sort_keys=Tru
 EOF
 python3 -I "$root/ci/candidate_provenance.py" "$inputs" "$artifact_report" "$stage" "$js_cargo_lock_prebuild" "$provenance" "$artifact_ext/tarball" "$js_package_lock" "$build_env"
 
-# --- The public 0.8.1 tree must remain byte-identical. ---------------------
-(cd "$root" && git diff --exit-code -- index.html assets build vendor)
-
-printf 'stage=%s\n' "$stage" >> "$GITHUB_OUTPUT"
+# --- GitHub Pages serves the repository root: it must match this build. -----
+while IFS= read -r -d '' file; do
+  cmp "$stage/$file" "$root/$file"
+done < <(cd "$stage" && find . -type f -print0)
+(cd "$root" && git diff --exit-code -- index.html assets)
